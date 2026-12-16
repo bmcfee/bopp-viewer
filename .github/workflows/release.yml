@@ -98,10 +98,14 @@ jobs:
           name: dist
           path: release-dist/
 
-      - name: Create GitHub Release with wheel and sdist
+      - name: Attach wheel and sdist to GitHub Release (or create if absent)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" release-dist/* \
-            --title "$GITHUB_REF_NAME" \
-            --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release-dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release-dist/* \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi
