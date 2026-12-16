@@ -24,6 +24,7 @@ import {
   buildVarianceErrorBarLayers,
 } from '../confidenceGrammar';
 import { resolveExtentAxis, resolveColorScale } from './viewHelpers';
+import { arrayMax, arrayMin, DENSE_MARK_THRESHOLD } from './lod';
 import {
   getBaseChordLabel,
   buildIntervalCenteredLabelLayers,
@@ -752,8 +753,8 @@ export function buildHarmonicOrPitchSpec(ctx: VegaBuilderContext): Record<string
     );
 
     const pitchValues = enrichedNoteData.map(d => Number(d.value)).filter(v => !isNaN(v));
-    const minPitch = pitchValues.length ? Math.min(...pitchValues) : 48;
-    const maxPitch = pitchValues.length ? Math.max(...pitchValues) : 84;
+    const minPitch = arrayMin(pitchValues, 48);
+    const maxPitch = arrayMax(pitchValues, 84);
     const minInt = Math.floor(minPitch);
     const maxInt = Math.ceil(maxPitch);
     const span = maxInt - minInt;
@@ -985,9 +986,10 @@ export function buildHarmonicOrPitchSpec(ctx: VegaBuilderContext): Record<string
     const canConnectLine = !isInterval && (extentTopology.disjoint || Boolean(activeGrouping && activeGrouping.disjoint));
     const layers: Record<string, unknown>[] = [];
     const freqValues = data.map(d => Number(d.hz ?? d.frequency ?? d.value)).filter(f => !isNaN(f) && f > 0);
-    const minFreq = freqValues.length ? Math.min(...freqValues) : 100;
-    const maxFreq = freqValues.length ? Math.max(...freqValues) : 1000;
+    const minFreq = arrayMin(freqValues, 100);
+    const maxFreq = arrayMax(freqValues, 1000);
     const freqPad = Math.max(15, (maxFreq - minFreq) * 0.1);
+    const isDenseF0 = data.length > DENSE_MARK_THRESHOLD;
 
     transforms.push(
       {
@@ -1130,16 +1132,32 @@ export function buildHarmonicOrPitchSpec(ctx: VegaBuilderContext): Record<string
           },
         });
 
-        layers.push(...buildVarianceErrorBarLayers({
-          xField: 'time',
-          yField: 'hz',
-          lowerField: 'value_ci_lower',
-          upperField: 'value_ci_upper',
-          isDark,
-          capWidth: 8,
-          whiskerColor: isDark ? '#7dd3fc' : '#0284c7',
-        }));
+        if (!isDenseF0) {
+          layers.push(...buildVarianceErrorBarLayers({
+            xField: 'time',
+            yField: 'hz',
+            lowerField: 'value_ci_lower',
+            upperField: 'value_ci_upper',
+            isDark,
+            capWidth: 8,
+            whiskerColor: isDark ? '#7dd3fc' : '#0284c7',
+          }));
+        }
       }
+
+      const f0Tooltip = [
+        { field: 'time', type: 'quantitative', format: '.3f', title: 'Time (s)' },
+        { field: 'hz', type: 'quantitative', format: '.2f', title: 'Frequency (Hz)' },
+        { field: 'voiced', type: 'nominal', title: 'Voiced' },
+        ...groupTooltipFields,
+        ...(hasConfidence && confidenceType === 'likelihood' ? [
+          { field: 'confidence', type: 'quantitative', format: '.1%', title: 'Model Likelihood' },
+        ] : []),
+        ...(hasConfidence && confidenceType === 'variance' ? [
+          { field: 'confidence_variance', type: 'quantitative', format: '.2f', title: 'Variance (σ²)' },
+          { field: 'confidence_std', type: 'quantitative', format: '.2f', title: 'Std Dev (σ Hz)' },
+        ] : []),
+      ];
 
       if (canConnectLine) {
         if (activeGrouping) {
@@ -1152,7 +1170,7 @@ export function buildHarmonicOrPitchSpec(ctx: VegaBuilderContext): Record<string
               strokeCap: 'round',
               strokeJoin: 'round',
               opacity: 0.72,
-              interpolate: 'monotone',
+              interpolate: isDenseF0 ? 'linear' : 'monotone',
             },
             encoding: {
               x: { field: 'time', type: 'quantitative', scale: { domain: [minX, maxX] } },
@@ -1168,85 +1186,77 @@ export function buildHarmonicOrPitchSpec(ctx: VegaBuilderContext): Record<string
           });
         }
 
-        // Trajectory smooth guide line in Hz
+        // Trajectory guide line in Hz
         layers.push({
           mark: {
             type: 'line',
-            strokeWidth: 2.2,
+            strokeWidth: isDenseF0 ? 1.8 : 2.2,
             stroke: isDark ? '#38bdf8' : '#0284c7',
-            interpolate: 'monotone',
+            interpolate: isDenseF0 ? 'linear' : 'monotone',
           },
+          ...(isDenseF0 && makeZoomParam().length ? { params: makeZoomParam() } : {}),
           encoding: {
-            x: { field: 'time', type: 'quantitative', scale: { domain: [minX, maxX] } },
+            x: { field: 'time', type: 'quantitative', title: 'Time (seconds)', scale: { domain: [minX, maxX] } },
             y: { field: 'hz', type: 'quantitative', title: 'Frequency (Hz)', scale: { domain: [Math.max(20, minFreq - freqPad), maxFreq + freqPad], zero: false } },
             ...(activeGrouping ? { detail: { field: '_group_id', type: 'nominal' } } : {}),
+            ...(isDenseF0 ? { tooltip: f0Tooltip } : {}),
           },
         });
       }
 
-      // Sample points colored by voiced state and modulated by likelihood confidence (with group outline stroke when activeGrouping is present)
-      layers.push({
-        mark: { type: 'point', filled: true },
-        ...(makeZoomParam().length ? { params: makeZoomParam() } : {}),
-        encoding: {
-          x: { field: 'time', type: 'quantitative', title: 'Time (seconds)', scale: { domain: [minX, maxX] } },
-          y: {
-            field: 'hz',
-            type: 'quantitative',
-            title: 'Frequency (Hz)',
-            scale: { domain: [Math.max(20, minFreq - freqPad), maxFreq + freqPad], zero: false },
-          },
-          color: {
-            field: 'voiced',
-            type: 'nominal',
-            scale: { domain: [true, false], range: [isDark ? '#38bdf8' : '#0284c7', isDark ? '#64748b' : '#94a3b8'] },
-            legend: {
-              title: 'Voicing',
-              labelExpr: "datum.value === true || datum.value === 'true' ? 'Voiced' : 'Unvoiced'",
+      // Sample points colored by voiced state (skipped for dense connected trajectories to keep canvas responsive)
+      if (!isDenseF0 || !canConnectLine) {
+        layers.push({
+          mark: { type: 'point', filled: true },
+          ...(makeZoomParam().length ? { params: makeZoomParam() } : {}),
+          encoding: {
+            x: { field: 'time', type: 'quantitative', title: 'Time (seconds)', scale: { domain: [minX, maxX] } },
+            y: {
+              field: 'hz',
+              type: 'quantitative',
+              title: 'Frequency (Hz)',
+              scale: { domain: [Math.max(20, minFreq - freqPad), maxFreq + freqPad], zero: false },
             },
-          },
-          ...(activeGrouping
-            ? {
-                stroke: {
-                  condition: {
-                    test: 'datum._group_id >= 0',
-                    field: '_group_label',
-                    type: 'nominal',
-                    title: activeGrouping.name,
-                    scale: groupColorScale,
+            color: {
+              field: 'voiced',
+              type: 'nominal',
+              scale: { domain: [true, false], range: [isDark ? '#38bdf8' : '#0284c7', isDark ? '#64748b' : '#94a3b8'] },
+              legend: {
+                title: 'Voicing',
+                labelExpr: "datum.value === true || datum.value === 'true' ? 'Voiced' : 'Unvoiced'",
+              },
+            },
+            ...(activeGrouping
+              ? {
+                  stroke: {
+                    condition: {
+                      test: 'datum._group_id >= 0',
+                      field: '_group_label',
+                      type: 'nominal',
+                      title: activeGrouping.name,
+                      scale: groupColorScale,
+                    },
+                    value: 'transparent',
                   },
-                  value: 'transparent',
-                },
-                strokeWidth: {
-                  condition: { test: 'datum._group_id >= 0', value: 2.2 },
-                  value: 0,
-                },
-              }
-            : {}),
-          opacity: {
-            condition: { test: "datum.voiced === false || datum.voiced === 'false'", value: 0.35 },
-            ...(hasConfidence && confidenceType === 'likelihood'
-              ? { field: 'confidence', type: 'quantitative', scale: { domain: [0, 1], range: [0.35, 1.0] }, title: 'Likelihood' }
-              : { value: 1.0 }),
+                  strokeWidth: {
+                    condition: { test: 'datum._group_id >= 0', value: 2.2 },
+                    value: 0,
+                  },
+                }
+              : {}),
+            opacity: {
+              condition: { test: "datum.voiced === false || datum.voiced === 'false'", value: 0.35 },
+              ...(hasConfidence && confidenceType === 'likelihood'
+                ? { field: 'confidence', type: 'quantitative', scale: { domain: [0, 1], range: [0.35, 1.0] }, title: 'Likelihood' }
+                : { value: 1.0 }),
+            },
+            size: hasConfidence && confidenceType === 'likelihood'
+              ? { field: 'confidence', type: 'quantitative', scale: { domain: [0, 1], range: [35, 90] }, legend: null }
+              : { value: 65 },
+            tooltip: f0Tooltip,
           },
-          size: hasConfidence && confidenceType === 'likelihood'
-            ? { field: 'confidence', type: 'quantitative', scale: { domain: [0, 1], range: [35, 90] }, legend: null }
-            : { value: 65 },
-          tooltip: [
-            { field: 'time', type: 'quantitative', format: '.3f', title: 'Time (s)' },
-            { field: 'hz', type: 'quantitative', format: '.2f', title: 'Frequency (Hz)' },
-            { field: 'voiced', type: 'nominal', title: 'Voiced' },
-            ...groupTooltipFields,
-            ...(hasConfidence && confidenceType === 'likelihood' ? [
-              { field: 'confidence', type: 'quantitative', format: '.1%', title: 'Model Likelihood' },
-            ] : []),
-            ...(hasConfidence && confidenceType === 'variance' ? [
-              { field: 'confidence_variance', type: 'quantitative', format: '.2f', title: 'Variance (σ²)' },
-              { field: 'confidence_std', type: 'quantitative', format: '.2f', title: 'Std Dev (σ Hz)' },
-            ] : []),
-          ],
-        },
-      });
+        });
+      }
     }
 
     const cursor = makeCursorLayer('time');

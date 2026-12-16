@@ -5,10 +5,12 @@
  * Tabular DataFrame View Component (Matching bopp.util.to_dataframe)
  */
 
-import React, { useState, useMemo } from 'react';
-import { Download, Search, ArrowUpDown, Filter } from 'lucide-react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Download, Search, ArrowUpDown, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { BoppAnnotation, TabularRecord } from '../types/bopp';
 import { exportToBoppCsv, getDataTabularColumns } from '../utils/boppParser';
+
+const PAGE_SIZE = 200;
 
 interface TabularDataGridProps {
   annotation: BoppAnnotation;
@@ -23,6 +25,7 @@ export const TabularDataGrid: React.FC<TabularDataGridProps> = ({
   const [sortColumn, setSortColumn] = useState<string>('__index');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [minConfidence, setMinConfidence] = useState<number>(0);
+  const [page, setPage] = useState<number>(0);
 
   // Discover user-facing data columns in dataset (excluding internal/display-only keys)
   const columns = useMemo(() => {
@@ -59,6 +62,17 @@ export const TabularDataGrid: React.FC<TabularDataGridProps> = ({
           : String(valB).localeCompare(String(valA));
       });
   }, [tabularData, searchTerm, sortColumn, sortDirection, minConfidence]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [tabularData, searchTerm, sortColumn, sortDirection, minConfidence]);
+
+  const totalPages = Math.max(1, Math.ceil(processedData.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const visibleData = useMemo(
+    () => processedData.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE),
+    [processedData, safePage]
+  );
 
   const handleSort = (col: string) => {
     if (sortColumn === col) {
@@ -116,8 +130,39 @@ export const TabularDataGrid: React.FC<TabularDataGridProps> = ({
           )}
 
           <div className="text-slate-600 dark:text-slate-400 font-mono">
-            Showing <strong className="text-slate-900 dark:text-slate-100">{processedData.length}</strong> of {tabularData.length} records
+            Showing{' '}
+            <strong className="text-slate-900 dark:text-slate-100">
+              {processedData.length === 0 ? 0 : safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, processedData.length)}
+            </strong>{' '}
+            of <strong className="text-slate-900 dark:text-slate-100">{processedData.length.toLocaleString()}</strong>
+            {processedData.length !== tabularData.length ? ` (${tabularData.length.toLocaleString()} total)` : ' records'}
           </div>
+
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={safePage === 0}
+                onClick={() => setPage(p => Math.max(0, p - 1))}
+                className="p-1 rounded border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-neutral-700"
+                title="Previous page"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1.5 font-mono text-[11px] text-slate-700 dark:text-slate-300 tabular-nums">
+                {safePage + 1} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages - 1}
+                onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+                className="p-1 rounded border border-slate-300 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-slate-700 dark:text-slate-200 disabled:opacity-40 hover:bg-slate-100 dark:hover:bg-neutral-700"
+                title="Next page"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
         <button
@@ -149,7 +194,7 @@ export const TabularDataGrid: React.FC<TabularDataGridProps> = ({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-neutral-800">
-            {processedData.map((row, idx) => (
+            {visibleData.map((row, idx) => (
               <tr
                 key={row.__index ?? idx}
                 className="hover:bg-slate-50 dark:hover:bg-neutral-800 transition-colors"

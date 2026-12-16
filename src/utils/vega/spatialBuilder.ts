@@ -9,6 +9,7 @@ import { resolveDomainRange } from '../extentTopology';
 import { buildEmbeddedConfidenceMeterLayers } from '../confidenceGrammar';
 import { VEGA_LITE_SCHEMA, resolveColorScale } from './viewHelpers';
 import { buildBoundingBoxCornerLabelLayers } from './layerHelpers';
+import { arrayMax } from './lod';
 import type { VegaBuilderContext } from './context';
 
 export function buildSpatialSpec(ctx: VegaBuilderContext): Record<string, unknown> | null {
@@ -467,7 +468,7 @@ export function buildSpatialSpec(ctx: VegaBuilderContext): Record<string, unknow
     if (isInterval) {
       const isGroupDisjoint = Boolean(activeGrouping && activeGrouping.disjoint);
       const useSingleRow = Boolean(!isGroupDisjoint && extentTopology.disjoint);
-      const maxLane = Math.max(...data.map(d => Number(d._lane) || 0), 0);
+      const maxLane = arrayMax(data.map(d => Number(d._lane) || 0), 0);
       const numLanes = isGroupDisjoint ? activeGrouping!.orderedGroupLabels.length : useSingleRow ? 1 : maxLane + 1;
       const textPlotHeight = Math.max(160, numLanes * 50 + 80);
 
@@ -634,7 +635,7 @@ export function buildSpatialSpec(ctx: VegaBuilderContext): Record<string, unknow
     const availableWidth = Math.max(260, Math.floor((totalWidth - 80) / 2));
     const polarSize = Math.max(260, Math.min(availableWidth, availableHeight));
 
-    const obsMaxR = Math.max(...data.map(d => Number(d.radius) || 1), 1);
+    const obsMaxR = arrayMax(data.map(d => Number(d.radius) || 1), 1);
     const [, maxR] = resolveDomainRange(0, obsMaxR, extentTopology.min_radius, extentTopology.max_radius, 0, 1);
     const rLimit = +(maxR * 1.2).toFixed(2);
     const rStep = +(rLimit / 3).toFixed(2);

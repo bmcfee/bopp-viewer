@@ -12,7 +12,13 @@ import {
   exportToBoppCsv,
   getDataTabularColumns,
 } from '../utils/boppParser';
-import { buildBoppVegaLiteSpec, computeOptimalChartHeight } from '../utils/vegaLiteBuilder';
+import {
+  buildBoppVegaLiteSpec,
+  computeOptimalChartHeight,
+  resolveExtentAxis,
+  attachBrushLodListener,
+  detectPrimaryYField,
+} from '../utils/vegaLiteBuilder';
 import { validateBoppAnnotation, type ValidationResult } from '../utils/schemaValidator';
 import { getExtentTopology } from '../utils/extentTopology';
 import { createAnnotationMetadataCardDOM } from './metadataCard';
@@ -153,6 +159,7 @@ export class BoppDocumentView {
   private _activeGroupingIndex: number | null = 0;
   private _tableFilter = '';
   private _vegaResult: VegaEmbedResult | null = null;
+  private _detachLod: (() => void) | null = null;
   private _resizeObserver: ResizeObserver | null = null;
   private _renderGeneration = 0;
 
@@ -183,6 +190,10 @@ export class BoppDocumentView {
   }
 
   private _cleanupViz(): void {
+    if (this._detachLod) {
+      this._detachLod();
+      this._detachLod = null;
+    }
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
       this._resizeObserver = null;
@@ -522,6 +533,10 @@ export class BoppDocumentView {
 
     const renderPlot = () => {
       if (generation !== this._renderGeneration) return;
+      if (this._detachLod) {
+        this._detachLod();
+        this._detachLod = null;
+      }
       if (this._vegaResult) {
         this._vegaResult.finalize();
         this._vegaResult = null;
@@ -561,6 +576,9 @@ export class BoppDocumentView {
               return;
             }
             this._vegaResult = res;
+            const axis = resolveExtentAxis(annotation.extent?.extent_type, tabular);
+            const yField = detectPrimaryYField(annotation.payload?.payload_type, tabular[0]);
+            this._detachLod = attachBrushLodListener(res.view, tabular, axis.xField, yField);
           })
           .catch(err => {
             if (generation !== this._renderGeneration) return;
@@ -737,6 +755,9 @@ export class BoppDocumentView {
     const border = isDark ? '#27272a' : '#e2e8f0';
     const jsonStr = JSON.stringify(annotation, null, 2);
 
+    const MAX_RAW_PREVIEW_CHARS = 120_000;
+    const isTruncated = jsonStr.length > MAX_RAW_PREVIEW_CHARS;
+
     const topBar = document.createElement('div');
     topBar.style.display = 'flex';
     topBar.style.justifyContent = 'space-between';
@@ -746,7 +767,9 @@ export class BoppDocumentView {
     const heading = document.createElement('span');
     heading.style.fontSize = '12px';
     heading.style.fontWeight = '600';
-    heading.textContent = 'BOPP Annotation JSON';
+    heading.textContent = isTruncated
+      ? `BOPP Annotation JSON (previewing first 120 KB of ${(jsonStr.length / 1024 / 1024).toFixed(2)} MB — Copy copies full document)`
+      : 'BOPP Annotation JSON';
     topBar.appendChild(heading);
 
     const copyBtn = document.createElement('button');
@@ -784,7 +807,9 @@ export class BoppDocumentView {
     pre.style.overflow = 'auto';
     pre.style.background = isDark ? '#111113' : '#f8fafc';
     pre.style.color = isDark ? '#e4e4e7' : '#0f172a';
-    pre.textContent = jsonStr;
+    pre.textContent = isTruncated
+      ? `${jsonStr.slice(0, MAX_RAW_PREVIEW_CHARS)}\n\n... [truncated ${(jsonStr.length - MAX_RAW_PREVIEW_CHARS).toLocaleString()} characters for responsive rendering; use "Copy JSON" for the full document]`
+      : jsonStr;
     container.appendChild(pre);
   }
 

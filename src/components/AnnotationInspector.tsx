@@ -5,10 +5,12 @@
  * Annotation Inspector & JSON Editor Component
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Copy, Check, Download, FileJson, Binary } from 'lucide-react';
 import type { BoppAnnotation } from '../types/bopp';
 import { serializeBoppJson, serializeBoppMsgpack } from '../utils/boppParser';
+
+const MAX_PREVIEW_CHARS = 150_000;
 
 interface AnnotationInspectorProps {
   annotation: BoppAnnotation;
@@ -21,13 +23,16 @@ export const AnnotationInspector: React.FC<AnnotationInspectorProps> = ({
 }) => {
   const [copied, setCopied] = useState<boolean>(false);
   const [isEditing, setIsEditing] = useState<boolean>(false);
-  const [jsonText, setJsonText] = useState<string>(() => serializeBoppJson(annotation, 2));
+  const [showFullJson, setShowFullJson] = useState<boolean>(false);
   const [editError, setEditError] = useState<string | null>(null);
 
-  const jsonStr = serializeBoppJson(annotation, 2);
+  const jsonStr = useMemo(() => serializeBoppJson(annotation, 2), [annotation]);
+  const [jsonText, setJsonText] = useState<string>(jsonStr);
+  const isLargeDoc = jsonStr.length > MAX_PREVIEW_CHARS;
 
   useEffect(() => {
     setIsEditing(false);
+    setShowFullJson(false);
     setJsonText(jsonStr);
     setEditError(null);
   }, [jsonStr]);
@@ -149,6 +154,21 @@ export const AnnotationInspector: React.FC<AnnotationInspectorProps> = ({
         </div>
       )}
 
+      {isLargeDoc && !isEditing && !showFullJson && (
+        <div className="flex items-center justify-between px-4 py-1.5 bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-200 text-[11px]">
+          <span>
+            Large document ({(jsonStr.length / 1024 / 1024).toFixed(2)} MB): previewing first {(MAX_PREVIEW_CHARS / 1024).toFixed(0)} KB for responsiveness. Copy &amp; Download always export the complete JSON.
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowFullJson(true)}
+            className="px-2 py-0.5 rounded border border-amber-400 dark:border-amber-700 hover:bg-amber-100 dark:hover:bg-amber-900/50 font-semibold"
+          >
+            Show Full JSON
+          </button>
+        </div>
+      )}
+
       {/* Editor or JSON Viewer */}
       <div className="flex-1 p-4 overflow-hidden flex flex-col">
         {isEditing ? (
@@ -160,7 +180,9 @@ export const AnnotationInspector: React.FC<AnnotationInspectorProps> = ({
           />
         ) : (
           <pre className="flex-1 w-full p-3 font-mono text-xs bg-neutral-50 dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded text-neutral-800 dark:text-neutral-200 overflow-auto leading-relaxed">
-            {jsonStr}
+            {isLargeDoc && !showFullJson
+              ? `${jsonStr.slice(0, MAX_PREVIEW_CHARS)}\n\n... [truncated ${(jsonStr.length - MAX_PREVIEW_CHARS).toLocaleString()} characters]`
+              : jsonStr}
           </pre>
         )}
       </div>

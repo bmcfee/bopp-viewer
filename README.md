@@ -1,153 +1,106 @@
-# BOPP Interactive Visualizer, JupyterLab Extension & CLI
+# BOPP Visualizer (`jupyterlab-bopp`)
 
-An interactive browser visualizer, JupyterLab 4 extension, and standalone command-line viewer for **BOPP** ([Bounded Observation Payload Protocol](https://github.com/bmcfee/bopp)) music and audio annotation data.
-
-This project renders BOPP JSON (`.bopp`, `.bopp.json`) and binary MessagePack (`.bopp.msgpack`, `.msgpack`) files dynamically using **Vega-Lite v6** without requiring an active Python kernel. It also provides Web Audio API sonification, synchronized playhead scrubbing, audio spectrogram overlays, optical sheet music overlays, and schema validation.
+Interactive **Vega-Lite v6** visualizer, **JupyterLab 4** extension, and standalone **`boppview`** CLI for [BOPP](https://github.com/bmcfee/bopp) (Bounded Observation Payload Protocol) `.bopp`, `.bopp.json`, `.bopp.msgpack`, and `.msgpack` annotation files—no active Python kernel required.
 
 ---
 
-## Overview of Components
+## Installation
 
-| Component | Description | Prerequisites |
-| :--- | :--- | :--- |
-| **1. Web Demo App** | Interactive SPA with 55 built-in sample datasets, live Vega-Lite spec editor, schema validator, and audio/image media linking. | Node.js ≥ 20, npm ≥ 9 |
-| **2. JupyterLab 4 Extension (`jupyterlab-bopp`)** | Kernel-free file viewer for `.bopp` / `.msgpack` files and notebook cell MIME renderer (`application/vnd.bopp+json`, `application/vnd.bopp+msgpack`). | Python ≥ 3.13, JupyterLab ≥ 4.0 *(+ Node.js ≥ 20 & npm ≥ 9 if building from source)* |
-| **3. Standalone CLI (`boppview`)** | Zero-configuration terminal utility that serves any local BOPP file in the browser without launching JupyterLab. | Python ≥ 3.13 *(installed automatically with `jupyterlab-bopp`)* |
+### Python Package (JupyterLab 4 Extension + `boppview` CLI)
 
----
+Requires Python ≥ 3.13 (and JupyterLab ≥ 4.0 if using the notebook extension). No Node.js installation is required for prebuilt wheels.
 
-## 1. Interactive Web Demo App
-
-### Install Dependencies
 ```bash
-npm install
+pip install jupyterlab-bopp
 ```
 
-### Run Local Development Server
-```bash
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+*(Optional)* Install `msgpack` (`pip install msgpack`) for server-side MessagePack parsing in `boppview` (binary `.msgpack` files are decoded in the browser either way).
 
-### Build & Preview Production SPA Bundle
-```bash
-npm run build
-npm run preview
-```
-The static SPA output is written to `dist/`.
+### From Source (Development)
 
----
-
-## 2. JupyterLab 4 Extension & Python Package (`jupyterlab-bopp`)
-
-Installing the Python package provides **both** the prebuilt JupyterLab 4 extension (`jupyterlab-bopp`) and the standalone `boppview` CLI tool.
-
-### Option A: Install from Source (Local Use or Development)
-
-Requires Python ≥ 3.13, `jupyterlab>=4.0.0`, `hatch-jupyter-builder>=0.5`, Node.js ≥ 20, and `npm`:
+Requires Python ≥ 3.13, Node.js ≥ 20, npm ≥ 9, and `jupyterlab>=4.0.0`.
 
 ```bash
-# 1. Install frontend dependencies and build extension & standalone bundles
-npm install
-npm run build
-
-# 2. Install the Python package (and register the prebuilt labextension)
+git clone https://github.com/bmcfee/bopp-viewer.git
+cd bopp-viewer
+npm install && npm run build
 pip install -e .
+```
 
-# 3. Verify the extension is enabled in JupyterLab
+Verify the JupyterLab extension is enabled:
+
+```bash
 jupyter labextension list
-```
-
-You should see:
-```text
-jupyterlab-bopp v0.1.0 enabled OK (python, jupyterlab_bopp)
-```
-
-> **Note:** Running `pip install .` or `pip install -e .` on a clean checkout will automatically run `npm install` and `npm run build` via `hatch-jupyter-builder` if `jupyterlab_bopp/labextension/package.json` does not yet exist, and will skip rebuilding if prebuilt assets are already present.
-
-### Option B: Build & Install a Standalone Python Wheel (`.whl`)
-
-To build a self-contained `.whl` that can be installed on machines **without** Node.js or `npm`:
-
-```bash
-# Build sdist and prebuilt wheel in dist/
-python -m build
-
-# Install the wheel into any Python >= 3.13 environment
-pip install dist/jupyterlab_bopp-0.1.0-py3-none-any.whl
-```
-
-### Using in JupyterLab
-
-Launch JupyterLab and double-click any `.bopp`, `.bopp.json`, `.bopp.msgpack`, or `.msgpack` file in the file browser:
-```bash
-jupyter lab
-```
-
-Python objects in notebooks can also render inline by implementing `_repr_mimebundle_()` returning `"application/vnd.bopp+json"` or `"application/vnd.bopp+msgpack"`.
-
-### Uninstalling
-```bash
-pip uninstall jupyterlab_bopp
+# jupyterlab-bopp v0.1.0 enabled OK (python, jupyterlab_bopp)
 ```
 
 ---
 
-## 3. Standalone Command-Line Viewer (`boppview`)
+## Usage
 
-Once `jupyterlab-bopp` is installed via `pip`, the `boppview` command is available directly in your terminal—no JupyterLab server or notebook kernel required.
+### 1. JupyterLab 4
 
-### Usage
+Launch `jupyter lab` and double-click any `.bopp`, `.bopp.json`, `.bopp.msgpack`, or `.msgpack` file in the file browser.
+
+Python objects can also render inline in notebook cells by implementing `_repr_mimebundle_()` returning `"application/vnd.bopp+json"` or `"application/vnd.bopp+msgpack"`.
+
+### 2. Standalone CLI (`boppview`)
+
+View any local BOPP file in your browser without launching JupyterLab:
+
 ```bash
-# Open a BOPP file in your default browser (auto-selects free port starting at 8000)
-boppview path/to/annotations.bopp
-
-# Specify port, bind address, or theme, or run headless without opening a browser
+boppview annotations.bopp
 boppview beats.bopp.json --port 8080 --theme dark
 boppview melody.msgpack --host 0.0.0.0 --port 9000 --no-browser
-
-# Or invoke as a Python module
-python -m jupyterlab_bopp path/to/annotations.bopp
 ```
 
-### CLI Options
-- `file`: Path to `.bopp`, `.bopp.json`, `.bopp.msgpack`, or `.msgpack` file.
-- `-p, --port PORT`: Port to listen on (default: `8000`, or first available port).
-- `-b, --host, --bind HOST`: Host/IP address to bind (default: `127.0.0.1`).
-- `--no-browser`: Start the server without opening a browser tab automatically.
-- `--theme {light,dark,system}`: Initial UI theme (default: `system`).
-- `-v, --version`: Show package version and exit.
+You can also invoke it via `python -m jupyterlab_bopp <file>`. Options:
 
-*(Optional)* Install `msgpack` (`pip install msgpack`) to enable server-side MessagePack inspection; binary `.msgpack` files are also decoded client-side in the browser automatically.
+- `-p, --port PORT`: Port to listen on (default: `8000`, or first free port).
+- `-b, --host, --bind HOST`: Bind address (default: `127.0.0.1`).
+- `--theme {light,dark,system}`: Initial theme (default: `system`).
+- `--no-browser`: Start the server without opening a browser tab.
+- `-v, --version`: Print package version and exit.
 
----
+### 3. Interactive Web Demo App
 
-## 4. Development, Type Generation & Testing
+The standalone web app includes 55 built-in sample datasets, a live Vega-Lite spec editor, schema validation, audio sonification/spectrogram overlays, and optical score image overlays:
 
 ```bash
-# Regenerate TypeScript types from BOPP JSON schemas in schemas/
-npm run generate:types
+npm install
+npm run dev      # http://localhost:3000
+```
 
-# Typecheck with TypeScript
-npm run lint
+To build and preview the static SPA bundle (`dist/`):
 
-# Run the automated test suite
-npm test
-
-# Watch and rebuild bundles during active development
-npm run watch
-
-# Clean all generated build artifacts and caches
-npm run clean
+```bash
+npm run build:demo
+npm run preview
 ```
 
 ---
 
-## Supported BOPP Encodings & Matrices
+## Development & Testing
 
-### 1. Extent–Payload Support Matrix
+```bash
+npm run generate:types  # Regenerate TypeScript types & bundled schemas from schemas/v1/
+npm run lint            # TypeScript typecheck (tsc --noEmit)
+npm run build           # Build demo SPA, JupyterLab extension, and standalone CLI bundle
+npm test                # Run full automated test suite
+npm run clean           # Remove build artifacts and caches
+```
 
-The table below delineates supported visualization and interactive visual encodings across all 20 BOPP extents and payload schemas.
+To build a self-contained Python sdist and wheel locally:
+
+```bash
+python -m build --outdir release-dist .
+```
+
+---
+
+## Supported BOPP Encodings
+
+### Extent–Payload Matrix
 
 | Extent Family | Extent Types | `marker` / `beat` | `chord` | `key_mode` | `tempo` | `note` / `note_midi` | `frequency_hz` | `tag` | `lyrics` | `mood_thayer` | `object` / `relation` |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -155,37 +108,33 @@ The table below delineates supported visualization and interactive visual encodi
 | **Temporal Intervals** | `time_interval` | — | Overlapping Circle of 5ths bands | Split-color tonic/mode shelf | Horizontal tempo shelves | Polyphonic piano roll | Log-Hz piano roll | Disjoint / stacked intervals | Word span ribbon | Interval affect blocks | Interval entity spans |
 | **Musical Metric Points** | `score_quarter`, `score_quarter_float`, `midi_tick` | Metric downbeat / beat bars | Beat chord events | Key change markers | Metric tempo markers | Metric score note marks | Metric pitch ticks | Metric tag ticks | Syllable metric offsets | Metric affect ticks | Metric score symbols |
 | **Musical Metric Intervals** | `score_interval`, `score_interval_float`, `midi_interval` | — | Measure/beat chord blocks | Structural key regions | Metric tempo rubato shelves | Score / MIDI piano roll | MIDI pitch bands | Measure structural spans | Lyric score note spans | Section affect intervals | Measure grouping spans |
-| **2D Spatial Coordinates** | `pixel`, `pixel_box` | Coordinate needles | Document chord stamps | Key signature boxes | — | Notehead centers / boxes | Stave pitch boxes | Document label bounding boxes | Text transcript word bounding boxes | Affective image regions | Spatial object detections |
-| **3D Cartesian** | `cartesian`, `cartesian_time`, `cartesian_time_interval` | 3D transducer markers | Spatial acoustic chords | Harmonic acoustic modes | Velocity / tempo vectors | 3D pitch points | 3D acoustic pitch trajectories | 3D multi-view orthogonal projections (Top XY, Front XZ, Side YZ) | Spatial subtitle positions | Spatial emotion coordinates | 3D spatial entity clusters |
-| **3D Spherical** | `spherical`, `spherical_time`, `spherical_time_interval` | Polar pulse markers | Ambisonic spatial chords | Polar modal zones | Polar speed trajectories | Ambisonic pitch points | Ambisonic pitch trajectories | Simultaneous 2D projections (Horizontal Polar Plan, DoA Map, Elevation Profile) | Directional speaker lyrics | Polar affect spheres | Spatial directional objects |
-| **Time-Frequency** | `time_frequency_box` | — | Harmonic spectral bins | Key salience regions | Spectral periodicity | Polyphonic pitch boxes | Spectrogram frequency bounds | Bioacoustic bounding boxes | Formant word regions | Affective soundscape boxes | Spectrogram object masks |
-| **Textual Offsets** | `text`, `text_interval` | Token start carets | Syllable chord tags | Modal section headings | Text tempo directives | SPN lyrics pitch labels | Pitch-accent text tags | Character boundary markers | Sequential reading spans & BCP 47 transcript reader | Textual affect spans | Named entity text spans |
-| **Global / File-Level** | `none` (Omitted extent) | Downbeat summary | Global harmonic profile | Concentric tonic / relative donut | KPI gauge with audio pulse | Pitch histogram / ambitus | Pitch range summary | Badge cloud & confidence bars | Document language card | 2D Gaussian circumplex heatmap | Media metadata card |
+| **2D Spatial Coordinates** | `pixel`, `pixel_box` | Coordinate needles | Document chord stamps | Key signature boxes | — | Notehead centers / boxes | Stave pitch boxes | Document label boxes | Transcript word boxes | Affective image regions | Spatial object detections |
+| **3D Cartesian** | `cartesian`, `cartesian_time`, `cartesian_time_interval` | 3D transducer markers | Spatial acoustic chords | Harmonic acoustic modes | Velocity / tempo vectors | 3D pitch points | 3D acoustic pitch trajectories | Orthogonal XY / XZ projections | Spatial subtitle positions | Spatial emotion coordinates | 3D spatial entity clusters |
+| **3D Spherical** | `spherical`, `spherical_time`, `spherical_time_interval` | Polar pulse markers | Ambisonic spatial chords | Polar modal zones | Polar speed trajectories | Ambisonic pitch points | Ambisonic pitch trajectories | Azimuth & elevation polar plots | Directional speaker lyrics | Polar affect spheres | Spatial directional objects |
+| **Time-Frequency** | `time_frequency_box` | — | Harmonic spectral bins | Key salience regions | Spectral periodicity | Polyphonic pitch boxes | Spectrogram frequency bounds | Bioacoustic boxes | Formant word regions | Affective soundscape boxes | Spectrogram object masks |
+| **Textual Offsets** | `text`, `text_interval` | Token start carets | Syllable chord tags | Modal section headings | Text tempo directives | SPN lyrics pitch labels | Pitch-accent text tags | Character boundary markers | Sequential spans & BCP 47 reader | Textual affect spans | Named entity text spans |
+| **Global / File-Level** | `none` (omitted) | Downbeat summary | Global harmonic profile | Concentric tonic / relative donut | KPI gauge with audio pulse | Pitch histogram / ambitus | Pitch range summary | Badge cloud & confidence bars | Document language card | 2D Gaussian circumplex heatmap | Media metadata card |
 
----
+### Payload–Confidence Matrix
 
-### 2. Payload–Confidence Support Matrix
-
-The table below summarizes supported uncertainty presentation channels for each payload type.
-
-| Payload Type | `likelihood` (Activation $[0, 1]$) | `variance` (Gaussian $\sigma^2$) | `agreement` (Consensus Count $N$) | `none` (Deterministic) |
+| Payload Type | `likelihood` ($[0, 1]$) | `variance` ($\sigma^2$) | `agreement` ($N$) | `none` |
 | :--- | :--- | :--- | :--- | :--- |
-| **`marker`** | Bar height & point opacity | — | Rater count badge & agreement glyph | Crisp event needle |
-| **`beat`** | Beat bar height & pulse opacity | — | Downbeat rater vote meter | Standard metric pulse |
-| **`chord`** | Embedded top-edge meter / alpha fill | — | Annotator consensus badge & agreement meter | Solid chord band |
-| **`key_mode`** | Embedded meter & outer ring opacity | — | Multi-annotator agreement badge | Solid modal split band |
-| **`tempo`** | Meter gauge & level bar | Shaded $\pm 1.96\sigma$ CI band & whiskers | Rater estimate consensus | Clean step trajectory |
-| **`note` / `note_midi`** | Embedded notehead meter & opacity | Pitch uncertainty whiskers | Transcription consensus vote | Opaque piano roll block |
-| **`frequency_hz`** | Activation envelope ribbon & opacity | Shaded $\pm 1.96\sigma$ CI band & whiskers | Rater consensus F0 bounds | Voiced / unvoiced continuous line |
-| **`tag`** | Embedded meter & bar length | — | Annotator count meter $[n / N]$ & Fleiss $\kappa$ | Solid categorical pill |
-| **`lyrics`** | Word score meter & underline | — | Transcription crowd agreement | Solid transcript span pill |
-| **`mood_thayer`** | Rater scatter opacity & radius | 2D bivariate Gaussian ellipses ($1\sigma, 2\sigma$) | Inter-rater valence/arousal agreement | Discrete trajectory line |
-| **`object`** | Bounding box border opacity | Spatial covariance whiskers | Multi-annotator object consensus | Crisp vector box |
-| **`relation`** | Edge weight & stroke opacity | — | Inter-rater graph consensus | Directed relational arc |
+| **`marker`** | Bar height & opacity | — | Rater count badge | Event needle |
+| **`beat`** | Beat bar height & opacity | — | Downbeat vote meter | Metric pulse |
+| **`chord`** | Embedded meter / alpha | — | Consensus badge & meter | Solid chord band |
+| **`key_mode`** | Embedded meter & ring opacity | — | Multi-annotator badge | Modal split band |
+| **`tempo`** | Meter gauge & level bar | Shaded $\pm 1.96\sigma$ band & whiskers | Rater consensus | Step trajectory |
+| **`note` / `note_midi`** | Embedded meter & opacity | Pitch uncertainty whiskers | Transcription consensus | Piano roll block |
+| **`frequency_hz`** | Activation envelope & opacity | Shaded $\pm 1.96\sigma$ CI band | Rater F0 bounds | Voiced / unvoiced contour |
+| **`tag`** | Embedded meter & bar length | — | Consensus meter $[n / N]$ | Categorical pill |
+| **`lyrics`** | Word score meter & underline | — | Crowd agreement | Transcript span pill |
+| **`mood_thayer`** | Scatter opacity & radius | 2D Gaussian ellipses ($1\sigma, 2\sigma$) | Valence/arousal agreement | Trajectory line |
+| **`object`** | Box border opacity | Spatial covariance whiskers | Multi-annotator consensus | Vector box |
+| **`relation`** | Edge weight & opacity | — | Graph consensus | Directed relational arc |
 
 > [!NOTE]
-> **Modulation via Groupings**
-> BOPP `groupings` modulate the extent–payload pairings above without altering the underlying schemas—enabling hierarchical form layers, multi-voice/polyphonic pitch tracks, grouped tag facets, and spatial track trajectories in both the web app and the JupyterLab/CLI viewers.
+> **Groupings & Large Annotations**
+> BOPP `groupings` modulate the pairings above (hierarchical form layers, multi-voice F0 tracks, grouped tag facets, spatial trajectories). Dense/long temporal annotations (> 4,000 observations, such as 10-minute F0 tracks) automatically use adaptive min-max LOD decimation in the overview and detail views, drilling down to 100% raw resolution as you brush or zoom in.
 
 ---
 

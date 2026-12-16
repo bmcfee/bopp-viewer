@@ -12,6 +12,7 @@ import {
 } from '../confidenceGrammar';
 import { VEGA_LITE_SCHEMA, resolveExtentAxis, resolveColorScale } from './viewHelpers';
 import { buildCircumplexQuadrantLayers } from './layerHelpers';
+import { DENSE_MARK_THRESHOLD } from './lod';
 import type { VegaBuilderContext } from './context';
 
 export function buildTimelineOrFallbackSpec(ctx: VegaBuilderContext): Record<string, unknown> {
@@ -958,7 +959,7 @@ export function buildTimelineOrFallbackSpec(ctx: VegaBuilderContext): Record<str
                       { filter: 'datum._group_id >= 0' },
                       { fold: ['valence', 'arousal'], as: ['dimension', 'score'] },
                     ],
-                    mark: { type: 'line', strokeWidth: 5.5, opacity: 0.65, interpolate: 'monotone' },
+                    mark: { type: 'line', strokeWidth: 5.5, opacity: 0.65, interpolate: data.length > DENSE_MARK_THRESHOLD ? 'linear' : 'monotone' },
                     encoding: {
                       x: { field: xTimeField, type: 'quantitative', scale: { domain: [minX, maxX] } },
                       y: { field: 'score', type: 'quantitative', scale: { domain: [-1, 1] } },
@@ -981,7 +982,7 @@ export function buildTimelineOrFallbackSpec(ctx: VegaBuilderContext): Record<str
                 },
               ],
               mark: canConnectLine
-                ? { type: 'line', point: true, strokeWidth: 2.5, interpolate: 'monotone' }
+                ? { type: 'line', point: data.length <= DENSE_MARK_THRESHOLD, strokeWidth: 2.5, interpolate: data.length > DENSE_MARK_THRESHOLD ? 'linear' : 'monotone' }
                 : { type: 'point', filled: true, size: 75 },
               encoding: {
                 x: { field: xTimeField, type: 'quantitative', title: 'Time (seconds)', scale: { domain: [minX, maxX] } },
@@ -1379,14 +1380,16 @@ export function buildTimelineOrFallbackSpec(ctx: VegaBuilderContext): Record<str
               y2: { field: 'value_ci_upper' },
             },
           });
-          layers.push(...buildVarianceErrorBarLayers({
-            xField: '_mid_time',
-            yField: 'value',
-            lowerField: 'value_ci_lower',
-            upperField: 'value_ci_upper',
-            isDark,
-            whiskerColor: isDark ? '#fbbf24' : '#b45309',
-          }));
+          if (data.length <= DENSE_MARK_THRESHOLD) {
+            layers.push(...buildVarianceErrorBarLayers({
+              xField: '_mid_time',
+              yField: 'value',
+              lowerField: 'value_ci_lower',
+              upperField: 'value_ci_upper',
+              isDark,
+              whiskerColor: isDark ? '#fbbf24' : '#b45309',
+            }));
+          }
         } else {
           layers.push(...buildIntervalConfidenceLayers({
             xField: xTime,
@@ -1415,7 +1418,9 @@ export function buildTimelineOrFallbackSpec(ctx: VegaBuilderContext): Record<str
             y2: { field: 'value_ci_upper' },
           },
         });
-        layers.push(...buildVarianceErrorBarLayers({ xField: xTime, yField: 'value', isDark }));
+        if (data.length <= DENSE_MARK_THRESHOLD) {
+          layers.push(...buildVarianceErrorBarLayers({ xField: xTime, yField: 'value', isDark }));
+        }
       }
 
       if (canConnectLine) {

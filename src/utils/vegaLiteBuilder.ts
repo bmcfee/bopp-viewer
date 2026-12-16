@@ -27,6 +27,18 @@ export {
   resolveColorScale,
 } from './vega/viewHelpers';
 
+export {
+  arrayMax,
+  arrayMin,
+  attachBrushLodListener,
+  detectPrimaryYField,
+  downsampleTimelineRecords,
+  LOD_DETAIL_DATASET,
+  LOD_OVERVIEW_DATASET,
+  MAX_DETAIL_POINTS,
+  MAX_OVERVIEW_POINTS,
+} from './vega/lod';
+
 export function buildBoppVegaLiteSpec(
   annotation: BoppAnnotation,
   data?: TabularRecord[],

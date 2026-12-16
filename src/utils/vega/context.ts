@@ -16,6 +16,14 @@ import {
   type ResolvedGrouping,
 } from '../extentTopology';
 import { VEGA_LITE_SCHEMA, type VegaLiteBuilderOptions } from './viewHelpers';
+import {
+  detectPrimaryYField,
+  downsampleTimelineRecords,
+  LOD_DETAIL_DATASET,
+  LOD_OVERVIEW_DATASET,
+  MAX_DETAIL_POINTS,
+  MAX_OVERVIEW_POINTS,
+} from './lod';
 
 export interface TimelineOverviewParams {
   data: any[];
@@ -202,24 +210,32 @@ export function createVegaBuilderContext(
     }
   }
 
-  // Pre-calculate primary axis domain, incorporating explicit extent min_*/max_* bounds
+  // Pre-calculate primary axis domain, incorporating explicit extent min_*/max_* bounds (stack-safe O(N))
   let minX = 0;
   let maxX = 10;
   if (data.length > 0) {
-    const endTimes = data
-      .map(d =>
-        (typeof d.time === 'number' ? d.time + (typeof d.duration === 'number' ? d.duration : 0) : null) ??
-        (typeof d.quarter === 'number' ? d.quarter + (typeof d.duration === 'number' ? d.duration : 0) : null) ??
-        (typeof d.tick === 'number' ? d.tick + (typeof d.duration === 'number' ? d.duration : 0) : null) ??
-        0
-      )
-      .filter(t => typeof t === 'number');
-    const startTimes = data
-      .map(d => d.time ?? d.quarter ?? d.tick ?? 0)
-      .filter(t => typeof t === 'number');
-    if (startTimes.length > 0 && endTimes.length > 0) {
-      minX = Math.min(0, ...startTimes);
-      maxX = Math.max(...endTimes);
+    let foundAny = false;
+    let minStart = 0;
+    let maxEnd = -Infinity;
+    for (let i = 0; i < data.length; i++) {
+      const d = data[i];
+      const start =
+        typeof d.time === 'number'
+          ? d.time
+          : typeof d.quarter === 'number'
+          ? d.quarter
+          : typeof d.tick === 'number'
+          ? d.tick
+          : 0;
+      const dur = typeof d.duration === 'number' ? d.duration : 0;
+      const end = start + dur;
+      if (start < minStart) minStart = start;
+      if (end > maxEnd) maxEnd = end;
+      foundAny = true;
+    }
+    if (foundAny) {
+      minX = minStart;
+      maxX = maxEnd;
       if (maxX <= minX) maxX = minX + 1;
     }
   }
@@ -296,7 +312,17 @@ export function createVegaBuilderContext(
   }) => {
     const hasTimeExtent = typeof minXVal === 'number' && typeof maxXVal === 'number' && maxXVal > minXVal;
     const vconcatWidth = typeof chartWidth === 'number' && chartWidth > 0 ? chartWidth : undefined;
-    const finalTitle = plotTitle || { text: `BOPP: ${annotation.media_id}`, color: textColor };
+    const useLod = plotData.length > MAX_DETAIL_POINTS;
+    const primaryYField = useLod ? detectPrimaryYField(payloadType, plotData[0]) : undefined;
+    const baseTitle = plotTitle || { text: `BOPP: ${annotation.media_id}`, color: textColor };
+    const finalTitle = useLod
+      ? {
+          ...(typeof baseTitle === 'string' ? { text: baseTitle, color: textColor } : baseTitle),
+          subtitle: `Adaptive LOD (${plotData.length.toLocaleString()} observations) — brush or zoom in for full resolution`,
+          subtitleColor: axisColor,
+          subtitleFontSize: 10.5,
+        }
+      : baseTitle;
 
     if (enableOverviewBrush && hasTimeExtent && plotData.length > 0) {
       const topHeight = detailPlotHeight ?? Math.max(160, chartHeight - 74);
@@ -390,6 +416,40 @@ export function createVegaBuilderContext(
         })),
       };
 
+      if (useLod) {
+        const detailData = downsampleTimelineRecords(plotData, xField, primaryYField, MAX_DETAIL_POINTS);
+        const overviewData = downsampleTimelineRecords(plotData, xField, primaryYField, MAX_OVERVIEW_POINTS);
+        return {
+          $schema: VEGA_LITE_SCHEMA,
+          datasets: {
+            [LOD_DETAIL_DATASET]: detailData,
+            [LOD_OVERVIEW_DATASET]: overviewData,
+          },
+          config: baseConfig,
+          vconcat: [
+            {
+              width: vconcatWidth,
+              height: topHeight,
+              title: finalTitle,
+              data: { name: LOD_DETAIL_DATASET },
+              transform: plotTransforms,
+              layer: cleanDetailLayers,
+              resolve: {
+                scale: { color: 'independent', stroke: 'independent' },
+              },
+            },
+            {
+              ...overviewUnit,
+              data: { name: LOD_OVERVIEW_DATASET },
+              transform: plotTransforms,
+            },
+          ],
+          resolve: {
+            scale: { color: 'independent', stroke: 'independent' },
+          },
+        };
+      }
+
       return {
         $schema: VEGA_LITE_SCHEMA,
         data: { values: plotData },
@@ -413,13 +473,16 @@ export function createVegaBuilderContext(
       };
     }
 
-    // Single-unit fallback
+    // Single-unit fallback (also downsample when very dense)
+    const fallbackData = useLod
+      ? downsampleTimelineRecords(plotData, xField, primaryYField, MAX_DETAIL_POINTS)
+      : plotData;
     return {
       $schema: VEGA_LITE_SCHEMA,
       width: chartWidth,
       height: chartHeight,
       title: finalTitle,
-      data: { values: plotData },
+      data: { values: fallbackData },
       transform: plotTransforms,
       config: baseConfig,
       layer: detailLayers,

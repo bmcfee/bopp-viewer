@@ -7,7 +7,14 @@ import test from 'node:test';
 import assert from 'node:assert';
 import * as vl from 'vega-lite';
 import { SAMPLE_DATASETS } from '../src/data/sampleDatasets';
-import { buildBoppVegaLiteSpec } from '../src/utils/vegaLiteBuilder';
+import {
+  buildBoppVegaLiteSpec,
+  downsampleTimelineRecords,
+  LOD_DETAIL_DATASET,
+  LOD_OVERVIEW_DATASET,
+  MAX_DETAIL_POINTS,
+  MAX_OVERVIEW_POINTS,
+} from '../src/utils/vegaLiteBuilder';
 import { annotationToTabular, exportToBoppCsv } from '../src/utils/boppParser';
 import { validateBoppAnnotation } from '../src/utils/schemaValidator';
 import { classifyChordQuality, parseKeyMode } from '../src/utils/mirEvalColors';
@@ -251,5 +258,55 @@ test('Audit Regression Suite', async (t) => {
       escapeHtml(`<img src=x onerror="alert('xss')">&`),
       '&lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt;&amp;'
     );
+  });
+
+  await t.test('7. High-density 10-minute F0 benchmark (100k frames) uses adaptive LOD and full-res viewport drill-down', () => {
+    const N = 100_000;
+    const values = new Array<number>(N);
+    const variances = new Array<number>(N);
+    for (let i = 0; i < N; i++) {
+      values[i] = 220 + 120 * Math.sin(i * 0.005);
+      variances[i] = 0.25;
+    }
+    const longF0: BoppAnnotation = {
+      id: '00000000-0000-5000-8000-000000000099',
+      bopp_version: '1.0',
+      media_id: 'audio:ten_minute_f0_benchmark',
+      metadata: { metadata_type: 'algorithm', algorithm_id: 'pyin', version: '1.0' },
+      extent: {
+        extent_type: 'time_uniform',
+        start_time: 0,
+        sampling_period: 0.006, // 600s = 10 minutes
+        disjoint: true,
+        exhaustive: true,
+      },
+      payload: { payload_type: 'frequency_hz', value: values },
+      confidence: { confidence_type: 'variance', confidence: variances },
+    };
+
+    const records = annotationToTabular(longF0);
+    assert.strictEqual(records.length, N);
+
+    const t0 = performance.now();
+    const spec: any = buildBoppVegaLiteSpec(longF0, records, { theme: 'dark', chartWidth: 800, chartHeight: 320 });
+    const buildMs = performance.now() - t0;
+
+    assert.ok(spec.datasets && Array.isArray(spec.datasets[LOD_DETAIL_DATASET]), 'Must emit named LOD detail dataset');
+    assert.ok(spec.datasets && Array.isArray(spec.datasets[LOD_OVERVIEW_DATASET]), 'Must emit named LOD overview dataset');
+    assert.ok(spec.datasets[LOD_DETAIL_DATASET].length <= MAX_DETAIL_POINTS, 'Detail dataset must stay within LOD budget');
+    assert.ok(spec.datasets[LOD_OVERVIEW_DATASET].length <= MAX_OVERVIEW_POINTS, 'Overview dataset must stay within LOD budget');
+    assert.ok(buildMs < 1500, `LOD spec build should be fast (took ${buildMs.toFixed(1)}ms)`);
+
+    // Must compile with 0 Vega-Lite warnings
+    const warnings: string[] = [];
+    const logger = { level: () => 2, warn: (...a: unknown[]) => warnings.push(a.join(' ')), error: (...a: unknown[]) => warnings.push(a.join(' ')), info: () => {}, debug: () => {} };
+    vl.compile(spec, { logger: logger as any });
+    assert.deepStrictEqual(warnings, [], `Unexpected LOD Vega-Lite warnings: ${warnings.join('; ')}`);
+
+    // Zooming into a 10-second window must return 100% raw un-decimated points (including boundary context)
+    const zoomed = downsampleTimelineRecords(records, 'time', 'hz', MAX_DETAIL_POINTS, [120, 130]);
+    const inWindow = zoomed.filter(r => typeof r.time === 'number' && r.time >= 120 && r.time <= 130);
+    const expectedRaw = records.filter(r => typeof r.time === 'number' && r.time >= 120 && r.time <= 130);
+    assert.strictEqual(inWindow.length, expectedRaw.length, 'Zoomed window fitting within budget must preserve 100% raw samples');
   });
 });

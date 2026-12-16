@@ -43,6 +43,11 @@ import {
   getScaleRangeSpan,
   resolveVegaTimelineScaleInfo,
   computeOptimalChartHeight,
+  resolveExtentAxis,
+  arrayMin,
+  arrayMax,
+  attachBrushLodListener,
+  detectPrimaryYField,
 } from '../utils/vegaLiteBuilder';
 import { BoppAudioPlayer, isSonifiablePayload } from '../utils/audioSynthesizer';
 import { computeSummaryStats } from '../utils/boppParser';
@@ -571,8 +576,8 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
           })
           .filter((v): v is number => v !== null);
         if (startVals.length > 0 && endVals.length > 0) {
-          minX = Math.min(0, ...startVals);
-          maxX = Math.max(...endVals);
+          minX = Math.min(0, arrayMin(startVals, 0));
+          maxX = arrayMax(endVals, maxX);
           if (maxX <= minX) maxX = minX + 1;
         }
       }
@@ -710,6 +715,8 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
       tooltip: true,
     };
 
+    let detachLod: (() => void) | null = null;
+
     vegaEmbed(chartContainerRef.current, vegaSpec as unknown as any, embedOptions)
       .then(res => {
         if (!isMounted) {
@@ -717,6 +724,14 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
           return;
         }
         vegaResultRef.current = res;
+
+        // Attach dynamic viewport LOD brush listener for large/dense timelines
+        if (!customSpec) {
+          const lodSource = isGlobalNoConfGenres ? filteredTabularData : tabularData;
+          const axis = resolveExtentAxis(annotation.extent?.extent_type, lodSource);
+          const yField = detectPrimaryYField(annotation.payload?.payload_type, lodSource[0]);
+          detachLod = attachBrushLodListener(res.view, lodSource, axis.xField, yField);
+        }
 
         // Attach high-performance SVG playhead overlay to .vega-embed container
         const root = chartContainerRef.current;
@@ -894,6 +909,10 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
 
     return () => {
       isMounted = false;
+      if (detachLod) {
+        detachLod();
+        detachLod = null;
+      }
       if (vegaResultRef.current) {
         vegaResultRef.current.finalize();
         vegaResultRef.current = null;
