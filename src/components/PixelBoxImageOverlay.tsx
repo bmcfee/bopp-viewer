@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Image Overlay Viewer for Optical BOPP Annotations (pixel_box & pixel)
  * Overlays interactive bounding boxes and 2D pixel coordinates directly on top of sheet music or image documents.
@@ -31,7 +31,7 @@ export const PixelBoxImageOverlay: React.FC<PixelBoxImageOverlayProps> = ({
   activeGroupingIndex,
 }) => {
   const [boxOpacity, setBoxOpacity] = useState<number>(0.4);
-  const [strokeWidth, setStrokeWidth] = useState<number>(2);
+  const strokeWidth = 2;
   const [showLabels, setShowLabels] = useState<boolean>(true);
   const [zoom, setZoom] = useState<number>(1.0);
   const [invertY, setInvertY] = useState<boolean>(false);
@@ -194,10 +194,14 @@ export const PixelBoxImageOverlay: React.FC<PixelBoxImageOverlayProps> = ({
             {tabularData.map((record, idx) => {
               const rawX = record.x ?? 0;
               const rawY = record.y ?? 0;
-              const x = rawX;
-              const y = invertY ? imageDims.height - rawY : rawY;
               const w = record.width ?? 0;
               const h = record.height ?? 0;
+              const x = rawX;
+              const y = invertY
+                ? isPointPixel
+                  ? imageDims.height - rawY
+                  : imageDims.height - rawY - h
+                : rawY;
               const color = colors[idx % colors.length];
               const isHovered = hoveredIndex === idx;
               const gid = activeGrouping ? (activeGrouping.ids[idx] ?? -1) : -1;

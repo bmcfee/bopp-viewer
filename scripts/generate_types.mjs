@@ -1,10 +1,10 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
- * 
+ * SPDX-License-Identifier: ISC
+ *
  * Automated JSON Schema to TypeScript Type Generator
- * Mirrors Python's datamodel-code-generator for BOPP (Bounded Observation Payload Protocol)
- * Compiles schemas/v1/*.json into strongly typed TypeScript definitions at build time.
+ * Mirrors Python's datamodel-code-generator for BOPP (Bounded Observation Payload Protocol).
+ * Compiles schemas/v1/*.json into bundled JSON schemas and TypeScript definitions at build time.
  */
 
 import fs from 'node:fs';
@@ -19,8 +19,7 @@ async function generateBoppTypes() {
   console.log(`[BOPP Schema Codegen] Reading schemas from: ${schemasDir}`);
 
   if (!fs.existsSync(schemasDir)) {
-    console.warn(`[BOPP Schema Codegen] Schemas directory not found at ${schemasDir}. Skipping.`);
-    return;
+    throw new Error(`[BOPP Schema Codegen] Schemas directory not found at ${schemasDir}`);
   }
 
   fs.mkdirSync(targetDir, { recursive: true });
@@ -48,7 +47,7 @@ async function generateBoppTypes() {
   }
 
   loadDir(schemasDir, schemasDir);
-  console.log(`[BOPP Schema Codegen] Loaded ${Object.keys(schemasMap).length} schema entries.`);
+  console.log(`[BOPP Schema Codegen] Loaded ${Object.keys(relativeSchemasMap).length} schemas.`);
 
   // Write bundled schemas to src/schemas/boppSchemas.json
   const bundledSchemasFile = path.resolve(process.cwd(), 'src/schemas/boppSchemas.json');
@@ -119,12 +118,12 @@ async function generateBoppTypes() {
     bannerComment: `/* eslint-disable */
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
- * 
+ * SPDX-License-Identifier: ISC
+ *
  * THIS FILE WAS AUTOMATICALLY GENERATED AT COMPILE TIME FROM schemas/v1/*.json
  * DO NOT MODIFY THIS FILE BY HAND.
- * 
- * Generator: json-schema-to-typescript (TypeScript counterpart of datamodel-code-generator)
+ *
+ * Generator: json-schema-to-typescript
  * Source: https://github.com/bmcfee/bopp schemas/v1/annotation.json
  */`,
     unknownAny: false,
@@ -142,7 +141,7 @@ export type BoppMetadata = AnnotationMetadata;
 
   const finalOutput = `${tsCode}\n${extraExports}`;
   fs.writeFileSync(targetFile, finalOutput, 'utf-8');
-  console.log(`[BOPP Schema Codegen] Successfully generated ${targetFile} (${finalOutput.length} bytes, ${finalOutput.split('\\n').length} lines).`);
+  console.log(`[BOPP Schema Codegen] Generated ${targetFile} (${finalOutput.length} bytes, ${finalOutput.split('\n').length} lines).`);
 }
 
 generateBoppTypes().catch(err => {

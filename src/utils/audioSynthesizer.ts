@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Web Audio API Sonification Engine for BOPP Annotations
  * Plays chords, beats, and MIDI pitches synchronized with Vega-Lite timeline
@@ -8,6 +8,7 @@
 
 import type { BoppAnnotation, TabularRecord } from '../types/bopp';
 import { getRecordStartSeconds, getRecordDurationSeconds, computeSummaryStats } from './boppParser';
+import { toAsciiAccidentals } from './mirEvalColors';
 
 /**
  * Standard MIDI timing constants
@@ -30,7 +31,18 @@ export function quartersToSeconds(quarters: number, bpm = DEFAULT_BPM): number {
  * Checks whether a given BOPP payload and extent type can be sonified meaningfully
  */
 export function isSonifiablePayload(payloadType?: string, extentType?: string): boolean {
-  if (extentType === 'pixel_box' || extentType === 'pixel' || extentType === 'cartesian' || extentType === 'spherical' || extentType === 'text') return false;
+  if (
+    !extentType ||
+    extentType === 'none' ||
+    extentType === 'pixel_box' ||
+    extentType === 'pixel' ||
+    extentType === 'cartesian' ||
+    extentType === 'spherical' ||
+    extentType === 'text' ||
+    extentType === 'text_interval'
+  ) {
+    return false;
+  }
   const sonifiableTypes = new Set([
     'chord',
     'beat',
@@ -59,6 +71,7 @@ export class BoppAudioPlayer {
   private activeScheduledIndices = new Set<number>();
   private activeNodes = new Set<{ osc: OscillatorNode; gain: GainNode }>();
   private linkedAudioEl: HTMLAudioElement | null = null;
+  private linkedAudioMetaListener: (() => void) | null = null;
 
   // Dedicated continuous oscillator & gain for f0 vocal pitch contours
   private f0Osc: OscillatorNode | null = null;
@@ -66,6 +79,15 @@ export class BoppAudioPlayer {
 
   constructor() {
     // Lazy AudioContext initialization on user interaction
+  }
+
+  public dispose() {
+    this.stop();
+    this.setLinkedAudioElement(null);
+    if (this.ctx) {
+      this.ctx.close().catch(() => {});
+      this.ctx = null;
+    }
   }
 
   public getAudioContext(): AudioContext {
@@ -76,6 +98,11 @@ export class BoppAudioPlayer {
   public setLinkedAudioElement(el: HTMLAudioElement | null, explicitDuration?: number) {
     if (this.linkedAudioEl && this.linkedAudioEl !== el) {
       this.linkedAudioEl.pause();
+      if (this.linkedAudioMetaListener) {
+        this.linkedAudioEl.removeEventListener('loadedmetadata', this.linkedAudioMetaListener);
+        this.linkedAudioMetaListener = null;
+      }
+      this.linkedAudioEl.onended = null;
     }
     this.stopActiveNodes();
     this.linkedAudioEl = el;
@@ -88,11 +115,13 @@ export class BoppAudioPlayer {
       if (!isNaN(el.duration) && el.duration > 0) {
         this.duration = el.duration;
       }
-      el.addEventListener('loadedmetadata', () => {
+      const onMeta = () => {
         if (!isNaN(el.duration) && el.duration > 0) {
           this.duration = el.duration;
         }
-      });
+      };
+      this.linkedAudioMetaListener = onMeta;
+      el.addEventListener('loadedmetadata', onMeta);
       el.playbackRate = this.speed;
       el.onended = () => {
         this.isPlaying = false;
@@ -286,12 +315,12 @@ export class BoppAudioPlayer {
   private updateF0Pitch(timeSec: number) {
     if (!this.ctx || !this.f0Osc || !this.f0Gain || this.records.length === 0) return;
 
-    // Binary search for nearest time record
+    // Binary search for nearest time record (supports time, midi_tick, and score_quarter extents)
     let left = 0;
     let right = this.records.length - 1;
     while (left < right) {
       const mid = Math.floor((left + right) / 2);
-      const t = this.records[mid].time ?? 0;
+      const t = getRecordStartSeconds(this.records[mid]) ?? 0;
       if (t < timeSec) left = mid + 1;
       else right = mid;
     }
@@ -299,10 +328,10 @@ export class BoppAudioPlayer {
     const idx = Math.max(0, Math.min(this.records.length - 1, left));
     const r = this.records[idx];
     const prevR = idx > 0 ? this.records[idx - 1] : r;
-    const rTime = r.time ?? 0;
-    const prevTime = prevR.time ?? 0;
+    const rTime = getRecordStartSeconds(r) ?? 0;
+    const prevTime = getRecordStartSeconds(prevR) ?? 0;
     const bestRecord = Math.abs(rTime - timeSec) < Math.abs(prevTime - timeSec) ? r : prevR;
-    const bestTime = bestRecord.time ?? 0;
+    const bestTime = getRecordStartSeconds(bestRecord) ?? 0;
 
     // Proximity check: if nearest point is farther than 0.12s, we are in a gap or outside bounds -> mute
     const timeDistance = Math.abs(bestTime - timeSec);
@@ -549,12 +578,13 @@ export class BoppAudioPlayer {
   private playChord(chordStr: string, durationSec: number) {
     if (!this.ctx || chordStr === 'N' || chordStr === 'X') return;
 
-    // Parse root pitch and intervals
-    const match = chordStr.match(/^([A-G][b#]?)(?::(.*))?$/);
+    // Parse root pitch and intervals (supporting Unicode accidentals like C♯, B♭)
+    const asciiChord = toAsciiAccidentals(chordStr.trim()).split('/')[0];
+    const match = asciiChord.match(/^([A-G][b#]?)(?::(.*))?$/);
     if (!match) return;
 
     const rootName = match[1];
-    const quality = match[2] || 'maj';
+    const quality = (match[2] || 'maj').toLowerCase();
 
     const rootPitchMap: Record<string, number> = {
       C: 48,
@@ -577,11 +607,17 @@ export class BoppAudioPlayer {
     };
 
     const rootMidi = rootPitchMap[rootName] ?? 48;
-    const isMinor = quality.includes('min') || quality.includes('dim');
+    const isDim = quality.startsWith('dim') || quality.startsWith('hdim');
+    const isAug = quality.startsWith('aug');
+    const isMinor = !isDim && quality.startsWith('min');
     const isSeventh = quality.includes('7');
 
-    const intervals = [0, isMinor ? 3 : 4, 7];
-    if (isSeventh) intervals.push(isMinor ? 10 : 11);
+    const intervals = isDim
+      ? [0, 3, 6]
+      : isAug
+      ? [0, 4, 8]
+      : [0, isMinor ? 3 : 4, 7];
+    if (isSeventh) intervals.push(isDim ? 9 : isMinor ? 10 : 11);
 
     const scaledDur = durationSec / Math.max(0.25, this.speed);
     const dur = Math.min(Math.max(0.2, scaledDur), 2.5);

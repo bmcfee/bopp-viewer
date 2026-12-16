@@ -1,12 +1,12 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * JupyterLab Extension Package & Architecture Component
  */
 
 import React, { useState } from 'react';
-import { Copy, Check, Terminal, FileCode2, Package, Layers, ExternalLink } from 'lucide-react';
+import { Copy, Check, Terminal, Package, ExternalLink } from 'lucide-react';
 
 export const JupyterLabExtensionCode: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'python' | 'index' | 'widget' | 'package' | 'readme'>('python');
@@ -119,37 +119,31 @@ class BoppAnnotation:
   JupyterFrontEndPlugin
 } from '@jupyterlab/application';
 import { IThemeManager } from '@jupyterlab/apputils';
+import { IRenderMimeRegistry } from '@jupyterlab/rendermime';
 import { BOPPWidgetFactory } from './widget';
+import { createBOPPRendererFactory } from './mimeRenderer';
 
 /**
  * Initialization data for the jupyterlab-bopp extension.
- * This plugin allows users to double-click .bopp, .bopp.msgpack, or .bopp.json files
- * in JupyterLab and render them immediately in the browser using Vega-Lite,
- * without requiring any active Python kernel.
+ * Registers file types (.bopp, .bopp.json, .bopp.msgpack, .msgpack),
+ * the kernel-free DocumentWidget factory, and notebook cell MIME renderers.
  */
 const plugin: JupyterFrontEndPlugin<void> = {
   id: 'jupyterlab-bopp:plugin',
-  description: 'Interactive Vega-Lite visualizer for BOPP JSON & MessagePack files',
+  description: 'Interactive Vega-Lite visualizer and MIME renderer for BOPP JSON & MessagePack files',
   autoStart: true,
-  optional: [IThemeManager],
-  activate: (app: JupyterFrontEnd, themeManager: IThemeManager | null) => {
-    console.log('JupyterLab extension jupyterlab-bopp is activated!');
-
-    const factory = new BOPPWidgetFactory({
-      name: 'BOPP Visualizer',
-      fileTypes: ['bopp', 'bopp-msgpack'],
-      defaultFor: ['bopp', 'bopp-msgpack'],
-      themeManager
-    });
-
-    app.docRegistry.addWidgetFactory(factory);
-
-    // Register .bopp and .bopp.msgpack file types
+  optional: [IThemeManager, IRenderMimeRegistry],
+  activate: (
+    app: JupyterFrontEnd,
+    themeManager: IThemeManager | null,
+    rendermime: IRenderMimeRegistry | null
+  ) => {
     app.docRegistry.addFileType({
       name: 'bopp',
       displayName: 'BOPP Annotation',
       extensions: ['.bopp', '.bopp.json'],
       mimeTypes: ['application/vnd.bopp+json', 'application/json'],
+      fileFormat: 'text',
       iconClass: 'jp-MaterialIcon jp-AnalyticsIcon'
     });
 
@@ -158,8 +152,22 @@ const plugin: JupyterFrontEndPlugin<void> = {
       displayName: 'BOPP MessagePack',
       extensions: ['.bopp.msgpack', '.msgpack'],
       mimeTypes: ['application/vnd.bopp+msgpack', 'application/x-msgpack'],
+      fileFormat: 'base64',
       iconClass: 'jp-MaterialIcon jp-FileIcon'
     });
+
+    const factory = new BOPPWidgetFactory({
+      name: 'BOPP Visualizer',
+      fileTypes: ['bopp', 'bopp-msgpack'],
+      defaultFor: ['bopp', 'bopp-msgpack'],
+      defaultRendered: ['bopp', 'bopp-msgpack'],
+      themeManager
+    });
+    app.docRegistry.addWidgetFactory(factory);
+
+    if (rendermime) {
+      rendermime.addFactory(createBOPPRendererFactory(themeManager), 0);
+    }
   }
 };
 
@@ -169,15 +177,15 @@ export default plugin;
     widget: {
       filename: 'src/widget.ts',
       desc: 'Lumino DocumentWidget that decodes JSON/MessagePack client-side and renders Vega-Lite graphics into the DOM.',
-      code: `import { DocumentWidget, DocumentRegistry } from '@jupyterlab/docregistry';
+      code: `import { DocumentWidget, DocumentRegistry, ABCWidgetFactory } from '@jupyterlab/docregistry';
 import { IThemeManager } from '@jupyterlab/apputils';
 import { Widget } from '@lumino/widgets';
-import { decode as decodeMsgpack } from '@msgpack/msgpack';
-import vegaEmbed from 'vega-embed';
-import { buildBoppVegaLiteSpec, annotationToTabular } from './boppEngine';
+import { parseBoppJson, parseBoppMsgpack } from '../utils/boppParser';
+import { BoppDocumentView } from './boppDocumentView';
 
 export class BOPPWidget extends DocumentWidget<Widget> {
   private _themeManager: IThemeManager | null;
+  private _view: BoppDocumentView;
 
   constructor(context: DocumentRegistry.Context, themeManager: IThemeManager | null) {
     const content = new Widget();
@@ -185,80 +193,41 @@ export class BOPPWidget extends DocumentWidget<Widget> {
     super({ context, content });
 
     this._themeManager = themeManager;
-    context.ready.then(() => {
-      this.render();
-    });
+    const root = document.createElement('div');
+    root.style.height = '100%';
+    this.content.node.appendChild(root);
+    this._view = new BoppDocumentView(root);
 
-    // Re-render if model contents or JupyterLab theme changes
+    void context.ready.then(() => { if (!this.isDisposed) this.render(); });
     context.model.contentChanged.connect(this.render, this);
-    if (this._themeManager) {
-      this._themeManager.themeChanged.connect(this.render, this);
-    }
+    this._themeManager?.themeChanged.connect(this.render, this);
   }
 
-  async render(): Promise<void> {
-    const node = this.content.node;
-    node.innerHTML = '<div class="jp-BOPP-loading">Loading BOPP annotation...</div>';
+  public dispose(): void {
+    if (this.isDisposed) return;
+    this.context.model.contentChanged.disconnect(this.render, this);
+    this._themeManager?.themeChanged.disconnect(this.render, this);
+    this._view.dispose();
+    super.dispose();
+  }
 
-    try {
-      const model = this.context.model;
-      let annotation: any;
-
-      if (this.context.path.endsWith('.msgpack')) {
-        // Read raw bytes using base64 or arraybuffer
-        const rawBase64 = (model as any).toBase64 ? (model as any).toBase64() : '';
-        const binaryStr = atob(rawBase64);
-        const bytes = new Uint8Array(binaryStr.length);
-        for (let i = 0; i < binaryStr.length; i++) {
-          bytes[i] = binaryStr.charCodeAt(i);
-        }
-        annotation = decodeMsgpack(bytes);
-      } else {
-        annotation = JSON.parse(model.toString());
-      }
-
-      // Convert to tabular representation
-      const tabular = annotationToTabular(annotation);
-
-      // Determine JupyterLab dark or light mode
-      const isDark = this._themeManager ? this._themeManager.isLight(this._themeManager.theme) === false : false;
-
-      // Build Vega-Lite specification tailored to Extent + Payload + Confidence
-      const spec = buildBoppVegaLiteSpec(annotation, tabular, {
-        theme: isDark ? 'dark' : 'light',
-        enableOverviewBrush: true,
-        enableZoomPan: true
-      });
-
-      node.innerHTML = '';
-      const chartContainer = document.createElement('div');
-      chartContainer.style.width = '100%';
-      chartContainer.style.height = '100%';
-      node.appendChild(chartContainer);
-
-      await vegaEmbed(chartContainer, spec as any, {
-        actions: { export: true, source: false, compiled: false, editor: false },
-        renderer: 'canvas'
-      });
-    } catch (err: any) {
-      node.innerHTML = \`<div class="jp-BOPP-error">
-        <h4>Failed to render BOPP file</h4>
-        <pre>\${err.message}</pre>
-      </div>\`;
-    }
+  public render(): void {
+    const raw = this.context.model.toString();
+    const isMsgpack = this.context.path.toLowerCase().endsWith('.msgpack');
+    const ann = isMsgpack
+      ? parseBoppMsgpack(Uint8Array.from(atob(raw.trim()), c => c.charCodeAt(0)))
+      : parseBoppJson(raw);
+    const isDark = this._themeManager?.theme ? !this._themeManager.isLight(this._themeManager.theme) : false;
+    this._view.render(ann, isDark);
   }
 }
 
-export class BOPPWidgetFactory extends DocumentRegistry.ABCWidgetFactory<BOPPWidget> {
-  private _themeManager: IThemeManager | null;
-
-  constructor(options: DocumentRegistry.IWidgetFactoryOptions & { themeManager: IThemeManager | null }) {
-    super(options);
-    this._themeManager = options.themeManager;
+export class BOPPWidgetFactory extends ABCWidgetFactory<BOPPWidget> {
+  constructor(private _opts: DocumentRegistry.IWidgetFactoryOptions & { themeManager: IThemeManager | null }) {
+    super(_opts);
   }
-
   protected createNewWidget(context: DocumentRegistry.Context): BOPPWidget {
-    return new BOPPWidget(context, this._themeManager);
+    return new BOPPWidget(context, this._opts.themeManager);
   }
 }
 `,
@@ -268,7 +237,8 @@ export class BOPPWidgetFactory extends DocumentRegistry.ABCWidgetFactory<BOPPWid
       desc: 'npm package manifest defining JupyterLab 4 extension metadata, scripts, and dependencies.',
       code: `{
   "name": "jupyterlab-bopp",
-  "version": "1.0.0",
+  "version": "0.1.0",
+  "license": "ISC",
   "description": "JupyterLab extension and interactive Vega-Lite visualizer for BOPP annotations",
   "keywords": [
     "jupyter",
@@ -337,7 +307,7 @@ jupyter labextension list
 ### Option B: Build & Install a Standalone Python Wheel (.whl)
 \`\`\`bash
 python -m build
-pip install dist/jupyterlab_bopp-1.0.0-py3-none-any.whl
+pip install dist/jupyterlab_bopp-0.1.0-py3-none-any.whl
 jupyter labextension list
 \`\`\`
 

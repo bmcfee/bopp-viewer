@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * JupyterLab File Browser Sidebar Component
  * Displays systematic sample datasets categorized into structured subfolders

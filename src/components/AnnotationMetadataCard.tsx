@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Expandable Annotation Metadata Box
  * Displays BOPP document metadata, media identifiers, annotator info, and sandbox data
@@ -14,7 +14,6 @@ import {
   Check,
   FileCode,
   Info,
-  Calendar,
   User,
   Shield,
   Layers,
@@ -30,7 +29,6 @@ interface AnnotationMetadataCardProps {
 
 export const AnnotationMetadataCard: React.FC<AnnotationMetadataCardProps> = ({
   annotation,
-  theme,
 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [showJson, setShowJson] = useState<boolean>(false);
@@ -113,7 +111,7 @@ export const AnnotationMetadataCard: React.FC<AnnotationMetadataCardProps> = ({
                   ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800'
                   : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-800'
               }`}
-              title={`disjoint=${String(extentTopology.disjoint)}, exhaustive=${String(extentTopology.exhaustive)}${boundsSummary ? ` (${boundsSummary})` : ''}`}
+              title={`disjoint=${String(extentTopology.disjoint)}, exhaustive=${String(extentTopology.exhaustive)}${boundsSummary.length > 0 ? ` (${boundsSummary.join(' · ')})` : ''}`}
             >
               {extentTopology.disjoint ? 'Disjoint' : 'Overlapping'} · {extentTopology.exhaustive ? 'Exhaustive' : 'Non-Exhaustive'}
             </span>
@@ -261,9 +259,9 @@ export const AnnotationMetadataCard: React.FC<AnnotationMetadataCardProps> = ({
               <span>
                 <strong>Extent Topology:</strong> disjoint={String(extentTopology.disjoint)}, exhaustive={String(extentTopology.exhaustive)}
               </span>
-              {boundsSummary && (
+              {boundsSummary.length > 0 && (
                 <span className="text-blue-700 dark:text-blue-300">
-                  <strong>Bounds:</strong> {boundsSummary}
+                  <strong>Bounds:</strong> {boundsSummary.join(' · ')}
                 </span>
               )}
             </div>

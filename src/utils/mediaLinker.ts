@@ -1,10 +1,10 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
- * 
+ * SPDX-License-Identifier: ISC
+ *
  * Media Linker Engine for BOPP Annotations
  * Handles Drag & Drop linking of audio files (.wav, .mp3, .ogg) and image files (.png, .jpg)
- * Intelligently validates compatibility between media type and annotation extent/payload.
+ * and synthesizes tailored demo audio / sheet music for interactive testing.
  */
 
 import type { BoppAnnotation } from '../types/bopp';
@@ -15,6 +15,7 @@ import {
   getRecordDurationSeconds,
   computeSummaryStats,
 } from './boppParser';
+import { toAsciiAccidentals } from './mirEvalColors';
 
 export type LinkedMediaType = 'audio' | 'image' | null;
 
@@ -57,35 +58,35 @@ export function checkMediaCompatibility(
 
   const extentType = annotation.extent?.extent_type;
   const payloadType = annotation.payload.payload_type;
+  const isPixelExtent = extentType === 'pixel_box' || extentType === 'pixel';
 
   if (isImage) {
-    if (extentType === 'pixel_box') {
+    if (isPixelExtent) {
       return {
         compatible: true,
         mediaType: 'image',
         title: 'Optical / Image Alignment Active',
-        description: `This image will be loaded as the visual background for optical bounding boxes (${payloadType}).`,
-        featureSummary: 'Overlay interactive BOPP bounding boxes directly on top of the image',
-      };
-    } else {
-      return {
-        compatible: false,
-        mediaType: 'image',
-        title: 'Image Media Incompatible',
-        description: `Current annotation is a temporal observation (${extentType} / ${payloadType}). Image objects can only be linked with spatial 'pixel_box' annotations (e.g. Sheet Music OMR).`,
-        featureSummary: 'Please provide an audio file (.mp3, .wav) for temporal annotations.',
+        description: `This image will be loaded as the visual background for optical annotations (${extentType} / ${payloadType}).`,
+        featureSummary: 'Overlay interactive BOPP bounding boxes or points directly on top of the image',
       };
     }
+    return {
+      compatible: false,
+      mediaType: 'image',
+      title: 'Image Media Incompatible',
+      description: `Current annotation is not a 2D pixel annotation (${extentType ?? 'none'} / ${payloadType}). Image files can only be linked with 'pixel' or 'pixel_box' annotations.`,
+      featureSummary: 'Please provide an audio file (.mp3, .wav) for temporal annotations.',
+    };
   }
 
   if (isAudio) {
-    if (extentType === 'pixel_box') {
+    if (isPixelExtent) {
       return {
         compatible: false,
         mediaType: 'audio',
         title: 'Audio Media Incompatible',
-        description: `Current annotation is a spatial optical document (${extentType}). Audio files cannot be aligned with pixel coordinate bounding boxes.`,
-        featureSummary: 'Please provide an image file (.png, .jpg) for pixel bounding box annotations.',
+        description: `Current annotation is a spatial optical document (${extentType}). Audio files cannot be aligned with pixel coordinates.`,
+        featureSummary: 'Please provide an image file (.png, .jpg) for pixel annotations.',
       };
     }
 
@@ -99,7 +100,7 @@ export function checkMediaCompatibility(
       title: hasSpectrogram ? 'Audio & Spectrogram Alignment' : 'Audio Playhead Synchronization',
       description: hasSpectrogram
         ? `Linked audio playback synchronized with time axis, plus real-time FFT spectrogram rendering aligned underneath ${payloadType} annotations.`
-        : `Linked master audio playback with synchronized cursor, scrub, and time seeking across the ${extentType} timeline.`,
+        : `Linked master audio playback with synchronized cursor, scrub, and time seeking across the ${extentType ?? 'global'} timeline.`,
       featureSummary: hasSpectrogram
         ? 'Synchronized audio playback + FFT Spectrogram background'
         : 'Synchronized master audio playback & timeline playhead',
@@ -116,21 +117,12 @@ export function checkMediaCompatibility(
 }
 
 /**
- * Generates an authentic demonstration sheet music SVG image for pixel_box OMR testing
+ * Generates an authentic demonstration sheet music SVG image for pixel / pixel_box OMR testing.
  */
 export function generateDemoSheetMusicUrl(): string {
   const width = 800;
   const height = 400;
-  // Calibrated to align with BOPP spatial_omr_pixels ground truth bounding boxes:
-  // Treble Clef: [45, 120, 180, 65]
-  // Time Signature: [240, 115, 75, 70]
-  // C4: [330, 95, 45, 110]
-  // E4: [390, 85, 45, 120]
-  // G4: [450, 75, 45, 130]
-  // C5: [520, 65, 50, 140]
-  // Barline: [590, 90, 80, 20]
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="background:#fffcf2; font-family: serif;">
-    <!-- Stave lines -->
     <defs>
       <pattern id="stave" width="100" height="40" patternUnits="userSpaceOnUse">
         <line x1="0" y1="0" x2="100" y2="0" stroke="#475569" stroke-width="1.5"/>
@@ -140,45 +132,24 @@ export function generateDemoSheetMusicUrl(): string {
         <line x1="0" y1="40" x2="100" y2="40" stroke="#475569" stroke-width="1.5"/>
       </pattern>
     </defs>
-
-    <!-- Header Title -->
     <text x="400" y="38" font-size="20" font-weight="bold" text-anchor="middle" fill="#0f172a">Prelude in C Major - Optical Sheet Music (OMR)</text>
     <text x="400" y="58" font-size="12" font-style="italic" text-anchor="middle" fill="#64748b">BOPP Bounded Observation Payload Protocol Ground Truth Sample</text>
-
-    <!-- Main System Staves -->
     <rect x="30" y="130" width="740" height="40" fill="url(#stave)" />
     <rect x="30" y="250" width="740" height="40" fill="url(#stave)" />
-
-    <!-- System Start Bar lines -->
     <line x1="30" y1="130" x2="30" y2="170" stroke="#1e293b" stroke-width="2.5"/>
     <line x1="770" y1="130" x2="770" y2="170" stroke="#1e293b" stroke-width="2.5"/>
-
-    <!-- 1. Treble Clef Graphic (aligned inside box [45, 120, 180, 65]) -->
     <text x="135" y="168" font-size="58" fill="#1e293b" font-family="serif" text-anchor="middle">𝄞</text>
-
-    <!-- 2. Time Signature 4/4 (aligned inside box [240, 115, 75, 70]) -->
     <text x="277.5" y="146" font-size="24" font-weight="bold" text-anchor="middle" fill="#1e293b">4</text>
     <text x="277.5" y="172" font-size="24" font-weight="bold" text-anchor="middle" fill="#1e293b">4</text>
-
-    <!-- 3. Notes on Stave -->
-    <!-- C4 (aligned inside box [330, 95, 45, 110]) -->
     <ellipse cx="352.5" cy="180" rx="7.5" ry="5.5" transform="rotate(-20 352.5 180)" fill="#1e293b" />
     <line x1="338" y1="180" x2="367" y2="180" stroke="#1e293b" stroke-width="1.5"/>
     <line x1="359" y1="180" x2="359" y2="98" stroke="#1e293b" stroke-width="1.8"/>
-
-    <!-- E4 (aligned inside box [390, 85, 45, 120]) -->
     <ellipse cx="412.5" cy="170" rx="7.5" ry="5.5" transform="rotate(-20 412.5 170)" fill="#1e293b" />
     <line x1="419" y1="170" x2="419" y2="88" stroke="#1e293b" stroke-width="1.8"/>
-
-    <!-- G4 (aligned inside box [450, 75, 45, 130]) -->
     <ellipse cx="472.5" cy="160" rx="7.5" ry="5.5" transform="rotate(-20 472.5 160)" fill="#1e293b" />
     <line x1="479" y1="160" x2="479" y2="78" stroke="#1e293b" stroke-width="1.8"/>
-
-    <!-- C5 (aligned inside box [520, 65, 50, 140]) -->
     <ellipse cx="545" cy="140" rx="7.5" ry="5.5" transform="rotate(-20 545 140)" fill="#1e293b" />
     <line x1="551.5" y1="140" x2="551.5" y2="68" stroke="#1e293b" stroke-width="1.8"/>
-
-    <!-- 4. Measure Barline Header Bracket & Line (aligned inside box [590, 90, 80, 20]) -->
     <rect x="592" y="92" width="76" height="16" rx="3" fill="#334155" opacity="0.9" />
     <text x="630" y="104" font-size="8.5" font-family="sans-serif" font-weight="bold" fill="#ffffff" text-anchor="middle">BAR 1</text>
     <line x1="630" y1="108" x2="630" y2="170" stroke="#1e293b" stroke-width="2.5"/>
@@ -189,15 +160,10 @@ export function generateDemoSheetMusicUrl(): string {
 }
 
 /**
- * Encodes a mono 16-bit PCM WAV Blob URL from a sample generator function.
+ * Encodes a mono 16-bit PCM WAV Blob URL from a pre-rendered Float32Array buffer.
  */
-function synthesizeMonoWavBlobUrl(
-  durationSec: number,
-  sampleRate: number,
-  sampleFn: (t: number, sampleIndex: number) => number,
-  gainScale = 24000
-): string {
-  const numSamples = Math.max(1, Math.floor(sampleRate * durationSec));
+function encodePcmToWavBlobUrl(samples: Float32Array, sampleRate: number, gainScale = 24000): string {
+  const numSamples = Math.max(1, samples.length);
   const buffer = new ArrayBuffer(44 + numSamples * 2);
   const view = new DataView(buffer);
 
@@ -223,9 +189,7 @@ function synthesizeMonoWavBlobUrl(
 
   let writeOffset = 44;
   for (let i = 0; i < numSamples; i++) {
-    const t = i / sampleRate;
-    const sampleVal = sampleFn(t, i);
-    const int16 = Math.max(-32768, Math.min(32767, Math.floor(sampleVal * gainScale)));
+    const int16 = Math.max(-32768, Math.min(32767, Math.floor(samples[i] * gainScale)));
     view.setInt16(writeOffset, int16, true);
     writeOffset += 2;
   }
@@ -235,9 +199,22 @@ function synthesizeMonoWavBlobUrl(
 }
 
 /**
- * Creates a synthesized WAV file demo blob tailored to the current annotation
- * For time-frequency bounding boxes, it synthesizes bird calls at the exact box frequencies!
- * For pitch contour, it synthesizes a vocal glide following the F0 curve!
+ * Computes clamped sample index range [startIdx, endIdx) for an event [startSec, startSec + durSec).
+ */
+function eventSampleRange(
+  startSec: number,
+  durSec: number,
+  sampleRate: number,
+  totalSamples: number
+): [number, number] {
+  const startIdx = Math.max(0, Math.floor(startSec * sampleRate));
+  const endIdx = Math.min(totalSamples, Math.ceil((startSec + durSec) * sampleRate));
+  return [startIdx, endIdx];
+}
+
+/**
+ * Creates a synthesized WAV file demo blob tailored to the current annotation.
+ * Uses O(events * active_samples) accumulation for fast synthesis even on long multi-minute tracks.
  */
 export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { url: string; name: string; duration: number } {
   const sampleRate = 22050;
@@ -254,48 +231,50 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
   // 1. Time-Frequency Boxes (e.g. Bioacoustics / Birds)
   if (extentType === 'time_frequency_box') {
     const totalDuration = timelineMaxSec > 0 ? timelineMaxSec : 12.0;
-    const url = synthesizeMonoWavBlobUrl(totalDuration, sampleRate, (t) => {
-      let sampleVal = 0;
-      for (let k = 0; k < records.length; k++) {
-        const r = records[k];
-        const boxStart = getRecordStartSec(r);
-        const boxDur = getRecordExplicitDurSec(r) || 1;
-        const boxFmin = typeof r.freq_min === 'number' ? r.freq_min : 1000;
-        const boxFmax = typeof r.freq_max === 'number' ? r.freq_max : 4000;
-        const tag = String(r.value ?? '').toLowerCase();
+    const totalSamples = Math.max(1, Math.floor(sampleRate * totalDuration));
+    const pcm = new Float32Array(totalSamples);
 
-        if (t >= boxStart && t < boxStart + boxDur) {
-          const relT = (t - boxStart) / boxDur;
-          const noteT = t - boxStart;
+    // Subtle ambient noise floor
+    for (let i = 0; i < totalSamples; i++) {
+      pcm[i] = (Math.random() * 2 - 1) * 0.015;
+    }
 
-          if (tag.includes('trill')) {
-            const centerFreq = (boxFmin + boxFmax) / 2;
-            const span = (boxFmax - boxFmin) * 0.4;
-            const instFreq = centerFreq + span * Math.sin(2 * Math.PI * 28 * noteT);
-            const env = Math.sin(Math.PI * relT) * 0.6;
-            sampleVal += Math.sin(2 * Math.PI * instFreq * noteT) * env;
-          } else if (tag.includes('hoot')) {
-            const freq = (boxFmin + boxFmax) / 2;
-            const env = Math.sin(Math.PI * relT) * 0.8;
-            sampleVal += Math.sin(2 * Math.PI * freq * noteT) * env;
-          } else if (tag.includes('drum')) {
-            const clicksPerSec = 16;
-            const clickPhase = (noteT * clicksPerSec) % 1;
-            const burstEnv = clickPhase < 0.25 ? Math.exp(-clickPhase * 30) : 0;
-            const freq = (boxFmin + boxFmax) / 2;
-            sampleVal += Math.sin(2 * Math.PI * freq * noteT) * burstEnv * 0.7;
-          } else {
-            const instFreq = boxFmin + (boxFmax - boxFmin) * Math.pow(relT, 0.8);
-            const env = Math.sin(Math.PI * relT) * 0.7;
-            sampleVal += Math.sin(2 * Math.PI * instFreq * noteT) * env;
-          }
+    for (const r of records) {
+      const boxStart = getRecordStartSec(r);
+      const boxDur = getRecordExplicitDurSec(r) || 1;
+      const boxFmin = typeof r.freq_min === 'number' ? r.freq_min : 1000;
+      const boxFmax = typeof r.freq_max === 'number' ? r.freq_max : 4000;
+      const tag = String(r.value ?? '').toLowerCase();
+      const [s0, s1] = eventSampleRange(boxStart, boxDur, sampleRate, totalSamples);
+
+      for (let i = s0; i < s1; i++) {
+        const noteT = i / sampleRate - boxStart;
+        const relT = noteT / boxDur;
+        if (tag.includes('trill')) {
+          const centerFreq = (boxFmin + boxFmax) / 2;
+          const span = (boxFmax - boxFmin) * 0.4;
+          const instFreq = centerFreq + span * Math.sin(2 * Math.PI * 28 * noteT);
+          const env = Math.sin(Math.PI * relT) * 0.6;
+          pcm[i] += Math.sin(2 * Math.PI * instFreq * noteT) * env;
+        } else if (tag.includes('hoot')) {
+          const freq = (boxFmin + boxFmax) / 2;
+          const env = Math.sin(Math.PI * relT) * 0.8;
+          pcm[i] += Math.sin(2 * Math.PI * freq * noteT) * env;
+        } else if (tag.includes('drum')) {
+          const clickPhase = (noteT * 16) % 1;
+          const burstEnv = clickPhase < 0.25 ? Math.exp(-clickPhase * 30) : 0;
+          const freq = (boxFmin + boxFmax) / 2;
+          pcm[i] += Math.sin(2 * Math.PI * freq * noteT) * burstEnv * 0.7;
+        } else {
+          const instFreq = boxFmin + (boxFmax - boxFmin) * Math.pow(relT, 0.8);
+          const env = Math.sin(Math.PI * relT) * 0.7;
+          pcm[i] += Math.sin(2 * Math.PI * instFreq * noteT) * env;
         }
       }
-      return sampleVal + (Math.random() * 2 - 1) * 0.015;
-    }, 24000);
+    }
 
     return {
-      url,
+      url: encodePcmToWavBlobUrl(pcm, sampleRate, 24000),
       name: 'Forest_Bioacoustics_Recording.wav',
       duration: totalDuration,
     };
@@ -312,10 +291,13 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
       extentType === 'score_quarter_float');
   if (isPointF0) {
     const maxT = timelineMaxSec > 0 ? timelineMaxSec : 3.5;
+    const totalSamples = Math.max(1, Math.floor(sampleRate * maxT));
+    const pcm = new Float32Array(totalSamples);
     let phase = 0;
     let timePtr = 0;
 
-    const url = synthesizeMonoWavBlobUrl(maxT, sampleRate, (t) => {
+    for (let i = 0; i < totalSamples; i++) {
+      const t = i / sampleRate;
       while (timePtr < records.length - 1 && getRecordStartSec(records[timePtr + 1]) <= t) {
         timePtr++;
       }
@@ -329,13 +311,12 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
 
       if (isVoiced && freq >= 40 && freq <= 3200) {
         phase += (2 * Math.PI * freq) / sampleRate;
-        return Math.sin(phase) * 0.6 + Math.sin(phase * 2) * 0.25 + Math.sin(phase * 3) * 0.1;
+        pcm[i] = Math.sin(phase) * 0.6 + Math.sin(phase * 2) * 0.25 + Math.sin(phase * 3) * 0.1;
       }
-      return 0;
-    }, 22000);
+    }
 
     return {
-      url,
+      url: encodePcmToWavBlobUrl(pcm, sampleRate, 22000),
       name: 'Vocal_Melody_Stem.wav',
       duration: maxT,
     };
@@ -344,10 +325,11 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
   // 3. MIDI Notes (e.g. Bach Invention in ticks or Mozart in score quarters / seconds)
   if (payloadType === 'note_midi') {
     const isMidiTicks = extentType?.includes('midi') || extentType?.includes('tick');
-    const notes: { t: number; d: number; freq: number }[] = [];
+    const maxNoteEnd = timelineMaxSec > 0 ? timelineMaxSec : 4.0;
+    const totalSamples = Math.max(1, Math.floor(sampleRate * maxNoteEnd));
+    const pcm = new Float32Array(totalSamples);
 
-    for (let k = 0; k < records.length; k++) {
-      const r = records[k];
+    for (const r of records) {
       const rawNote = r.value;
       const midi: number = typeof rawNote === 'number'
         ? rawNote
@@ -358,24 +340,18 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
       const startSec = getRecordStartSec(r);
       const explicitDur = getRecordExplicitDurSec(r);
       const durSec = explicitDur > 0 ? explicitDur : 0.25;
-      notes.push({ t: startSec, d: durSec, freq });
-    }
-    const maxNoteEnd = timelineMaxSec > 0 ? timelineMaxSec : 4.0;
+      const [s0, s1] = eventSampleRange(startSec, durSec, sampleRate, totalSamples);
+      const twoPiF = 2 * Math.PI * freq;
 
-    const url = synthesizeMonoWavBlobUrl(maxNoteEnd, sampleRate, (t) => {
-      let sampleVal = 0;
-      for (const n of notes) {
-        if (t >= n.t && t < n.t + n.d) {
-          const relT = t - n.t;
-          const env = Math.exp(-relT * 3.0) * Math.sin(Math.min(1, relT * 50) * Math.PI * 0.5);
-          sampleVal += Math.sin(2 * Math.PI * n.freq * relT) * env * 0.5;
-        }
+      for (let i = s0; i < s1; i++) {
+        const relT = i / sampleRate - startSec;
+        const env = Math.exp(-relT * 3.0) * Math.sin(Math.min(1, relT * 50) * Math.PI * 0.5);
+        pcm[i] += Math.sin(twoPiF * relT) * env * 0.5;
       }
-      return sampleVal;
-    }, 24000);
+    }
 
     return {
-      url,
+      url: encodePcmToWavBlobUrl(pcm, sampleRate, 24000),
       name: isMidiTicks ? 'Bach_Invention_MidiStem.wav' : 'Piano_MidiStem.wav',
       duration: maxNoteEnd,
     };
@@ -387,13 +363,9 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
       C: 48, 'C#': 49, Db: 49, D: 50, 'D#': 51, Eb: 51, E: 52, F: 53,
       'F#': 54, Gb: 54, G: 55, 'G#': 56, Ab: 56, A: 57, 'A#': 58, Bb: 58, B: 59,
     };
-
-    interface ChordEvent {
-      t: number;
-      d: number;
-      freqs: number[];
-    }
-    const chordEvents: ChordEvent[] = [];
+    const maxChordEnd = timelineMaxSec > 0 ? timelineMaxSec : 4.0;
+    const totalSamples = Math.max(1, Math.floor(sampleRate * maxChordEnd));
+    const pcm = new Float32Array(totalSamples);
 
     for (let k = 0; k < records.length; k++) {
       const r = records[k];
@@ -409,37 +381,35 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
         ? nextStartSec - startSec
         : 0.5;
 
-      const match = chordStr.match(/^([A-G][b#]?)(?::(.*))?$/);
+      const asciiChord = toAsciiAccidentals(chordStr.trim()).split('/')[0];
+      const match = asciiChord.match(/^([A-G][b#]?)(?::(.*))?$/);
       if (!match) continue;
       const rootName = match[1];
-      const quality = match[2] || 'maj';
+      const quality = (match[2] || 'maj').toLowerCase();
       const rootMidi = rootPitchMap[rootName] ?? 48;
-      const isMinor = quality.includes('min') || quality.includes('dim');
+      const isDim = quality.startsWith('dim') || quality.startsWith('hdim');
+      const isAug = quality.startsWith('aug');
+      const isMinor = !isDim && quality.startsWith('min');
       const isSeventh = quality.includes('7');
-      const intervals = [0, isMinor ? 3 : 4, 7];
-      if (isSeventh) intervals.push(isMinor ? 10 : 11);
+      const intervals = isDim ? [0, 3, 6] : isAug ? [0, 4, 8] : [0, isMinor ? 3 : 4, 7];
+      if (isSeventh) intervals.push(isDim ? 9 : isMinor ? 10 : 11);
 
       const freqs = intervals.map(semis => 440 * Math.pow(2, (rootMidi + semis - 69) / 12));
-      chordEvents.push({ t: startSec, d: durSec, freqs });
-    }
-    const maxChordEnd = timelineMaxSec > 0 ? timelineMaxSec : 4.0;
+      const [s0, s1] = eventSampleRange(startSec, durSec, sampleRate, totalSamples);
 
-    const url = synthesizeMonoWavBlobUrl(maxChordEnd, sampleRate, (t) => {
-      let sampleVal = 0;
-      for (const c of chordEvents) {
-        if (t >= c.t && t < c.t + c.d) {
-          const relT = t - c.t;
-          const env = Math.exp(-relT * 1.8) * Math.sin(Math.min(1, relT * 40) * Math.PI * 0.5);
-          for (const f of c.freqs) {
-            sampleVal += (Math.sin(2 * Math.PI * f * relT) * 0.7 + Math.sin(4 * Math.PI * f * relT) * 0.3) * env * 0.22;
-          }
+      for (let i = s0; i < s1; i++) {
+        const relT = i / sampleRate - startSec;
+        const env = Math.exp(-relT * 1.8) * Math.sin(Math.min(1, relT * 40) * Math.PI * 0.5) * 0.22;
+        let sum = 0;
+        for (const f of freqs) {
+          sum += Math.sin(2 * Math.PI * f * relT) * 0.7 + Math.sin(4 * Math.PI * f * relT) * 0.3;
         }
+        pcm[i] += sum * env;
       }
-      return sampleVal;
-    }, 24000);
+    }
 
     return {
-      url,
+      url: encodePcmToWavBlobUrl(pcm, sampleRate, 24000),
       name: 'Harmonic_Chords_Audio.wav',
       duration: maxChordEnd,
     };
@@ -448,23 +418,24 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
   // 5. Beats (Rhythmic Metronome / Pulse matching exact annotation timestamps)
   if (payloadType === 'beat') {
     const maxBeatEnd = timelineMaxSec > 0 ? timelineMaxSec : 4.0;
-    const url = synthesizeMonoWavBlobUrl(maxBeatEnd, sampleRate, (t) => {
-      let sampleVal = 0;
-      for (let k = 0; k < records.length; k++) {
-        const bTime = getRecordStartSec(records[k]);
-        const isDownbeat = records[k].value === 1;
-        const freq = isDownbeat ? 880 : 440;
-        if (t >= bTime && t < bTime + 0.08) {
-          const noteT = t - bTime;
-          const env = Math.exp(-noteT * 50);
-          sampleVal += Math.sin(2 * Math.PI * freq * noteT) * env * (isDownbeat ? 0.7 : 0.4);
-        }
+    const totalSamples = Math.max(1, Math.floor(sampleRate * maxBeatEnd));
+    const pcm = new Float32Array(totalSamples);
+
+    for (const r of records) {
+      const bTime = getRecordStartSec(r);
+      const isDownbeat = r.value === 1;
+      const twoPiF = 2 * Math.PI * (isDownbeat ? 880 : 440);
+      const gain = isDownbeat ? 0.7 : 0.4;
+      const [s0, s1] = eventSampleRange(bTime, 0.08, sampleRate, totalSamples);
+
+      for (let i = s0; i < s1; i++) {
+        const noteT = i / sampleRate - bTime;
+        pcm[i] += Math.sin(twoPiF * noteT) * Math.exp(-noteT * 50) * gain;
       }
-      return sampleVal;
-    }, 24000);
+    }
 
     return {
-      url,
+      url: encodePcmToWavBlobUrl(pcm, sampleRate, 24000),
       name: 'Rhythmic_Beats_Track.wav',
       duration: maxBeatEnd,
     };
@@ -473,21 +444,21 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
   // 6. Markers (Event Transient Detection Events matching exact timestamps)
   if (payloadType === 'marker') {
     const maxOnsetEnd = timelineMaxSec > 0 ? timelineMaxSec : 4.0;
-    const url = synthesizeMonoWavBlobUrl(maxOnsetEnd, sampleRate, (t) => {
-      let sampleVal = 0;
-      for (let k = 0; k < records.length; k++) {
-        const oTime = getRecordStartSec(records[k]);
-        if (t >= oTime && t < oTime + 0.06) {
-          const noteT = t - oTime;
-          const env = Math.exp(-noteT * 70);
-          sampleVal += Math.sin(2 * Math.PI * 1200 * noteT) * env * 0.6;
-        }
+    const totalSamples = Math.max(1, Math.floor(sampleRate * maxOnsetEnd));
+    const pcm = new Float32Array(totalSamples);
+    const twoPiF = 2 * Math.PI * 1200;
+
+    for (const r of records) {
+      const oTime = getRecordStartSec(r);
+      const [s0, s1] = eventSampleRange(oTime, 0.06, sampleRate, totalSamples);
+      for (let i = s0; i < s1; i++) {
+        const noteT = i / sampleRate - oTime;
+        pcm[i] += Math.sin(twoPiF * noteT) * Math.exp(-noteT * 70) * 0.6;
       }
-      return sampleVal;
-    }, 24000);
+    }
 
     return {
-      url,
+      url: encodePcmToWavBlobUrl(pcm, sampleRate, 24000),
       name: 'Markers_Click_Track.wav',
       duration: maxOnsetEnd,
     };
@@ -496,24 +467,26 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
   // 7. Tone Frequencies in Hz & Notes
   if (payloadType === 'frequency_hz' || payloadType === 'note') {
     const maxToneEnd = timelineMaxSec > 0 ? timelineMaxSec : 4.0;
-    const url = synthesizeMonoWavBlobUrl(maxToneEnd, sampleRate, (t) => {
-      let sampleVal = 0;
-      for (let k = 0; k < records.length; k++) {
-        const start = getRecordStartSec(records[k]);
-        const dur = getRecordExplicitDurSec(records[k]) || 0.5;
-        const f = records[k].hz || Number(records[k].value) || 440;
-        const isVoiced = records[k].voiced !== false;
-        if (isVoiced && t >= start && t < start + dur) {
-          const relT = t - start;
-          const env = Math.exp(-relT * 2.0) * Math.sin(Math.min(1, relT * 40) * Math.PI * 0.5);
-          sampleVal += Math.sin(2 * Math.PI * f * relT) * env * 0.5;
-        }
+    const totalSamples = Math.max(1, Math.floor(sampleRate * maxToneEnd));
+    const pcm = new Float32Array(totalSamples);
+
+    for (const r of records) {
+      if (r.voiced === false) continue;
+      const start = getRecordStartSec(r);
+      const dur = getRecordExplicitDurSec(r) || 0.5;
+      const f = r.hz || Number(r.value) || 440;
+      const twoPiF = 2 * Math.PI * f;
+      const [s0, s1] = eventSampleRange(start, dur, sampleRate, totalSamples);
+
+      for (let i = s0; i < s1; i++) {
+        const relT = i / sampleRate - start;
+        const env = Math.exp(-relT * 2.0) * Math.sin(Math.min(1, relT * 40) * Math.PI * 0.5);
+        pcm[i] += Math.sin(twoPiF * relT) * env * 0.5;
       }
-      return sampleVal;
-    }, 24000);
+    }
 
     return {
-      url,
+      url: encodePcmToWavBlobUrl(pcm, sampleRate, 24000),
       name: payloadType === 'note' ? 'Notes_Audio_Track.wav' : 'Tones_Audio_Track.wav',
       duration: maxToneEnd,
     };
@@ -521,49 +494,49 @@ export function generateDemoAudioForAnnotation(annotation: BoppAnnotation): { ur
 
   // 8. Fallback / Default: Mozart Piano Sonata Motif
   const durationSec = timelineMaxSec > 0 ? timelineMaxSec : 11.8;
-  const notes = [
-    { t: 0.0, d: 0.9, freq: 523.25 }, // C5
-    { t: 1.0, d: 0.45, freq: 329.63 }, // E4
-    { t: 1.5, d: 0.45, freq: 392.0 }, // G4
-    { t: 2.0, d: 0.8, freq: 493.88 }, // B4
-    { t: 3.0, d: 0.8, freq: 523.25 }, // C5
-    { t: 4.0, d: 0.8, freq: 392.0 }, // G4
-    { t: 5.0, d: 0.3, freq: 440.0 }, // A4
-    { t: 5.33, d: 0.3, freq: 392.0 }, // G4
-    { t: 5.66, d: 0.3, freq: 349.23 }, // F4
-    { t: 6.0, d: 0.3, freq: 392.0 }, // G4
-    { t: 6.33, d: 0.3, freq: 349.23 }, // F4
-    { t: 6.66, d: 0.3, freq: 329.63 }, // E4
-    { t: 7.0, d: 0.9, freq: 349.23 }, // F4
-    { t: 8.0, d: 0.9, freq: 329.63 }, // E4
-    { t: 9.0, d: 0.9, freq: 293.66 }, // D4
-    { t: 10.0, d: 1.8, freq: 261.63 }, // C4
-  ];
-
-  const url = synthesizeMonoWavBlobUrl(durationSec, sampleRate, (timeSec) => {
-    const activeNote = notes.find(n => timeSec >= n.t && timeSec < n.t + n.d);
-    if (!activeNote) return 0;
-    const noteTime = timeSec - activeNote.t;
-    const env = Math.exp(-noteTime * 2.5);
-    const wave =
-      Math.sin(2 * Math.PI * activeNote.freq * noteTime) * 0.75 +
-      Math.sin(4 * Math.PI * activeNote.freq * noteTime) * 0.25;
-    return wave * env * 0.6;
-  }, 32767);
-
   return {
-    url,
+    url: generateDemoAudioWav(durationSec),
     name: 'Mozart_K545_Sonata_Motif.wav',
     duration: durationSec,
   };
 }
 
 export function generateDemoAudioWav(durationSec = 11.8): string {
-  const res = generateDemoAudioForAnnotation({
-    media_id: 'default',
-    bopp_version: '1.0',
-    payload: { payload_type: 'chord', value: [] }
-  });
-  return res.url;
-}
+  const sampleRate = 22050;
+  const totalSamples = Math.max(1, Math.floor(sampleRate * durationSec));
+  const pcm = new Float32Array(totalSamples);
 
+  const notes = [
+    { t: 0.0, d: 0.9, freq: 523.25 },
+    { t: 1.0, d: 0.45, freq: 329.63 },
+    { t: 1.5, d: 0.45, freq: 392.0 },
+    { t: 2.0, d: 0.8, freq: 493.88 },
+    { t: 3.0, d: 0.8, freq: 523.25 },
+    { t: 4.0, d: 0.8, freq: 392.0 },
+    { t: 5.0, d: 0.3, freq: 440.0 },
+    { t: 5.33, d: 0.3, freq: 392.0 },
+    { t: 5.66, d: 0.3, freq: 349.23 },
+    { t: 6.0, d: 0.3, freq: 392.0 },
+    { t: 6.33, d: 0.3, freq: 349.23 },
+    { t: 6.66, d: 0.3, freq: 329.63 },
+    { t: 7.0, d: 0.9, freq: 349.23 },
+    { t: 8.0, d: 0.9, freq: 329.63 },
+    { t: 9.0, d: 0.9, freq: 293.66 },
+    { t: 10.0, d: 1.8, freq: 261.63 },
+  ];
+
+  for (const n of notes) {
+    const [s0, s1] = eventSampleRange(n.t, n.d, sampleRate, totalSamples);
+    const twoPiF = 2 * Math.PI * n.freq;
+    for (let i = s0; i < s1; i++) {
+      const noteTime = i / sampleRate - n.t;
+      const env = Math.exp(-noteTime * 2.5);
+      const wave =
+        Math.sin(twoPiF * noteTime) * 0.75 +
+        Math.sin(2 * twoPiF * noteTime) * 0.25;
+      pcm[i] += wave * env * 0.6;
+    }
+  }
+
+  return encodePcmToWavBlobUrl(pcm, sampleRate, 32767);
+}

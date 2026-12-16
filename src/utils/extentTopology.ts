@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  *
  * Utilities for BOPP v1 extent & grouping topology (disjoint, exhaustive, min/max bounds)
  * and coherent grouping resolution across plots.

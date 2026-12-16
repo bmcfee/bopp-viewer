@@ -10,7 +10,7 @@ This project renders BOPP JSON (`.bopp`, `.bopp.json`) and binary MessagePack (`
 
 | Component | Description | Prerequisites |
 | :--- | :--- | :--- |
-| **1. Web Demo App** | Interactive SPA with 24 built-in sample datasets, live Vega-Lite spec editor, schema validator, and audio/image media linking. | Node.js ≥ 20, npm ≥ 9 |
+| **1. Web Demo App** | Interactive SPA with 55 built-in sample datasets, live Vega-Lite spec editor, schema validator, and audio/image media linking. | Node.js ≥ 20, npm ≥ 9 |
 | **2. JupyterLab 4 Extension (`jupyterlab-bopp`)** | Kernel-free file viewer for `.bopp` / `.msgpack` files and notebook cell MIME renderer (`application/vnd.bopp+json`, `application/vnd.bopp+msgpack`). | Python ≥ 3.13, JupyterLab ≥ 4.0 *(+ Node.js ≥ 20 & npm ≥ 9 if building from source)* |
 | **3. Standalone CLI (`boppview`)** | Zero-configuration terminal utility that serves any local BOPP file in the browser without launching JupyterLab. | Python ≥ 3.13 *(installed automatically with `jupyterlab-bopp`)* |
 
@@ -60,7 +60,7 @@ jupyter labextension list
 
 You should see:
 ```text
-jupyterlab-bopp v1.0.0 enabled OK (python, jupyterlab_bopp)
+jupyterlab-bopp v0.1.0 enabled OK (python, jupyterlab_bopp)
 ```
 
 > **Note:** Running `pip install .` or `pip install -e .` on a clean checkout will automatically run `npm install` and `npm run build` via `hatch-jupyter-builder` if `jupyterlab_bopp/labextension/package.json` does not yet exist, and will skip rebuilding if prebuilt assets are already present.
@@ -74,7 +74,7 @@ To build a self-contained `.whl` that can be installed on machines **without** N
 python -m build
 
 # Install the wheel into any Python >= 3.13 environment
-pip install dist/jupyterlab_bopp-1.0.0-py3-none-any.whl
+pip install dist/jupyterlab_bopp-0.1.0-py3-none-any.whl
 ```
 
 ### Using in JupyterLab
@@ -184,11 +184,11 @@ The table below summarizes supported uncertainty presentation channels for each 
 | **`relation`** | Edge weight & stroke opacity | — | Inter-rater graph consensus | Directed relational arc |
 
 > [!NOTE]
-> **Modulation via Groupings (Future Work)**
-> The combinations detailed above represent direct first-order extent and payload bindings. In future work, BOPP groupings (`groupings` schema) will modulate these pairings—allowing hierarchical nesting (e.g. multi-level musical form), multi-voice polyphony, and multi-track entity alignments to be rendered as coordinated layered visualizers without altering the underlying extent-payload schemas.
+> **Modulation via Groupings**
+> BOPP `groupings` modulate the extent–payload pairings above without altering the underlying schemas—enabling hierarchical form layers, multi-voice/polyphonic pitch tracks, grouped tag facets, and spatial track trajectories in both the web app and the JupyterLab/CLI viewers.
 
 ---
 
 ## License
 
-BSD-3-Clause License. See [LICENSE](file:///home/bmcfee/git/bopp-viewer/LICENSE) for details.
+ISC License. See [LICENSE](LICENSE) for details.

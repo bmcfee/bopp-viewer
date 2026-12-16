@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Circle-of-Fifths and Chromatic Pitch Colormaps from mir_eval
  * Source: https://github.com/mir-evaluation/mir_eval/blob/main/mir_eval/display.py
@@ -313,15 +313,22 @@ export function parseKeyMode(keyStr: string): ParsedKeyMode | null {
   if (!keyStr || keyStr === 'N' || keyStr === 'X') return null;
 
   // Convert unicode accidentals to ascii for parsing
-  const asciiKey = toAsciiAccidentals(keyStr.trim());
-  const match = asciiKey.match(/^([A-Ga-g][b#]?)(?::?(mixolydian|phrygian|aeolian|locrian|ionian|dorian|lydian|major|minor|maj|min|m)?)?/i);
+  const asciiKey = toAsciiAccidentals(keyStr.trim()).replace(/♮/g, '');
+  const match = asciiKey.match(/^([A-Ga-g])([b#]*)(?::?(mixolydian|phrygian|aeolian|locrian|ionian|dorian|lydian|major|minor|maj|min|m)?)?/i);
   if (!match) return null;
 
-  const rawRoot = match[1];
-  const modeStr = (match[2] || '').toLowerCase();
-  const root = rawRoot.charAt(0).toUpperCase() + rawRoot.slice(1);
+  const rawLetter = match[1];
+  const rawAcc = match[2] || '';
+  const modeStr = (match[3] || '').toLowerCase();
+  const baseRoot = rawLetter.toUpperCase();
 
-  const semitone = CHROMATIC_ROOT_MAP[root] ?? 0;
+  let semitone = CHROMATIC_ROOT_MAP[baseRoot] ?? 0;
+  for (const ch of rawAcc) {
+    if (ch === '#') semitone += 1;
+    else if (ch === 'b') semitone -= 1;
+  }
+  semitone = ((semitone % 12) + 12) % 12;
+
   const isMinor =
     modeStr === 'min' ||
     modeStr === 'minor' ||
@@ -330,7 +337,7 @@ export function parseKeyMode(keyStr: string): ParsedKeyMode | null {
     modeStr === 'dorian' ||
     modeStr === 'phrygian' ||
     modeStr === 'locrian' ||
-    (!modeStr && rawRoot === rawRoot.toLowerCase());
+    (!modeStr && rawLetter === rawLetter.toLowerCase());
 
   const isEcclesiasticalMode =
     modeStr === 'ionian' ||
@@ -347,7 +354,7 @@ export function parseKeyMode(keyStr: string): ParsedKeyMode | null {
   const relativeMajorRoot = standardRoots[relMajSemitone] ?? 'C';
   const relativeMajorKey = `${relativeMajorRoot}:maj`;
 
-  const canonicalRoot = standardRoots[semitone] ?? toUnicodeAccidentals(root);
+  const canonicalRoot = standardRoots[semitone] ?? toUnicodeAccidentals(baseRoot + rawAcc);
   const normalizedMode = modeStr || (isMinor ? 'min' : 'maj');
   const canonicalKey = `${canonicalRoot}:${normalizedMode}`;
 
@@ -460,43 +467,68 @@ export function classifyChordQuality(chordStr: string): ChordQualityCategory {
   const parts = chordStr.split("/");
   const base = parts[0];
   const colonIdx = base.indexOf(":");
-  const quality = colonIdx !== -1 ? base.slice(colonIdx + 1) : "maj";
-
-  // In mir_eval:
-  // Major qualities (identified by natural 3) and suspended chords (sus2, sus4) get bright color
-  // Minor qualities (identified by flat 3) get darker color
-  // Other qualities get light color
-  if (
-    quality.includes("sus") ||
-    quality === "maj" ||
-    quality === "7" ||
-    quality === "maj7" ||
-    quality === "9" ||
-    quality === "maj9" ||
-    quality === "11" ||
-    quality === "maj11" ||
-    quality === "13" ||
-    quality === "maj13" ||
-    quality === "maj6" ||
-    quality === ""
-  ) {
+  if (colonIdx === -1) {
     return "maj";
   }
 
+  const rawQuality = base.slice(colonIdx + 1).trim();
+  if (!rawQuality) {
+    return "maj";
+  }
+  // Degree-only notation like C:(3,5) without shorthand
+  if (rawQuality.startsWith("(")) {
+    return "other";
+  }
+
+  // Extract base shorthand before any parenthetical degree modifications, e.g. "maj7(9)" -> "maj7"
+  const shorthand = rawQuality.split("(")[0].toLowerCase();
+
+  // Diminished, half-diminished, augmented, power/unison chords -> 'other'
   if (
-    quality.includes("min") ||
-    quality.includes("m") ||
-    quality === "min7" ||
-    quality === "minmaj7" ||
-    quality === "min9" ||
-    quality === "min11" ||
-    quality === "min13" ||
-    quality === "min6"
+    shorthand === "dim" ||
+    shorthand === "dim7" ||
+    shorthand === "hdim7" ||
+    shorthand === "aug" ||
+    shorthand === "aug7" ||
+    shorthand === "1" ||
+    shorthand === "5"
+  ) {
+    return "other";
+  }
+
+  // Minor qualities (identified by flat 3) -> darker color
+  if (
+    shorthand === "m" ||
+    shorthand === "min" ||
+    shorthand === "min6" ||
+    shorthand === "min7" ||
+    shorthand === "minmaj7" ||
+    shorthand === "min9" ||
+    shorthand === "min11" ||
+    shorthand === "min13" ||
+    shorthand.startsWith("min")
   ) {
     return "min";
   }
 
-  // Diminished, augmented, 1, 5, etc.
+  // Major qualities (identified by natural 3) and suspended chords -> bright color
+  if (
+    shorthand.includes("sus") ||
+    shorthand === "maj" ||
+    shorthand === "maj6" ||
+    shorthand === "7" ||
+    shorthand === "maj7" ||
+    shorthand === "9" ||
+    shorthand === "maj9" ||
+    shorthand === "11" ||
+    shorthand === "maj11" ||
+    shorthand === "13" ||
+    shorthand === "maj13" ||
+    shorthand.startsWith("maj")
+  ) {
+    return "maj";
+  }
+
   return "other";
 }
 

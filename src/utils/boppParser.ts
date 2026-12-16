@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * BOPP Parser & Serializer for JSON and MessagePack formats
  */
@@ -372,14 +372,14 @@ export function annotationToTabular(
           record.confidence = conf;
           const nTotal =
             confidence.num_annotators?.[i] ??
-            confidence.num_annotators_common ??
-            confidence.n_annotators?.[i] ??
-            confidence.n_annotators_common;
+            confidence.num_annotators_common;
 
-          record.num_annotators = nTotal;
-          record.n_annotators = nTotal;
-          record.num_annotators_common = confidence.num_annotators_common ?? confidence.n_annotators_common;
-          record.n_annotators_common = record.num_annotators_common;
+          if (nTotal !== undefined) {
+            record.num_annotators = nTotal;
+          }
+          if (confidence.num_annotators_common !== undefined) {
+            record.num_annotators_common = confidence.num_annotators_common;
+          }
 
           if (typeof conf === 'number') {
             const pct = Math.round(conf * 100);
@@ -399,13 +399,9 @@ export function annotationToTabular(
                 record.agreement_icons = '👤'.repeat(agreeIcons) + '▫'.repeat(maxIcons - agreeIcons);
               }
             } else {
-              const agree5 = Math.max(0, Math.min(5, Math.round(conf * 5)));
-              record.n_agree = agree5;
-              record.num_annotators = 5;
-              record.n_annotators = 5;
-              record.agreement_ratio_str = `${agree5}/5`;
-              record.agreement_text = `${pct}% consensus (${agree5}/5)`;
-              record.agreement_icons = '👤'.repeat(agree5) + '▫'.repeat(5 - agree5);
+              const dots = Math.max(0, Math.min(5, Math.round(conf * 5)));
+              record.agreement_text = `${pct}% consensus`;
+              record.agreement_icons = '●'.repeat(dots) + '○'.repeat(5 - dots);
             }
             record.confidence_grade = conf >= 0.8 ? 'high' : conf >= 0.6 ? 'medium' : 'low';
             record.confidence_color = conf >= 0.8 ? '#ffffff' : conf >= 0.6 ? '#cbd5e1' : '#64748b';
@@ -685,38 +681,90 @@ export function computeSummaryStats(annotation: BoppAnnotation, records: Tabular
   };
 }
 
+const DISPLAY_ONLY_TABULAR_KEYS = new Set([
+  'confidence_pct',
+  'confidence_label',
+  'confidence_meter',
+  'confidence_grade',
+  'confidence_color',
+  'confidence_duration',
+  'n_agree',
+  'agreement_ratio_str',
+  'agreement_text',
+  'agreement_icons',
+  'confidence_std',
+  'confidence_ci_margin',
+  'value_ci_lower',
+  'value_ci_upper',
+  'frequency_ci_lower',
+  'frequency_ci_upper',
+  'valence_ci_lower',
+  'valence_ci_upper',
+  'arousal_ci_lower',
+  'arousal_ci_upper',
+]);
+
 /**
- * Converts tabular records into BOPP CSV text format
+ * Returns true if a tabular record key represents user-facing observation data
+ * (excluding internal layout keys like `_lane` / `__index` and derived UI formatting fields).
+ */
+export function isDataTabularColumn(key: string): boolean {
+  return !key.startsWith('_') && !DISPLAY_ONLY_TABULAR_KEYS.has(key);
+}
+
+/**
+ * Collects all data column names present across tabular records (excluding internal/UI-only keys).
+ */
+export function getDataTabularColumns(records: TabularRecord[]): string[] {
+  const keys = new Set<string>();
+  for (const row of records) {
+    for (const k of Object.keys(row)) {
+      if (isDataTabularColumn(k)) {
+        keys.add(k);
+      }
+    }
+  }
+  return Array.from(keys);
+}
+
+/**
+ * Escapes a single CSV field per RFC 4180 (quoting values with commas, quotes, or newlines).
+ */
+function formatCsvCell(val: unknown): string {
+  if (val === undefined || val === null) return '';
+  const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Converts tabular records into BOPP CSV text format with TOML comment frontmatter.
  */
 export function exportToBoppCsv(annotation: BoppAnnotation, records: TabularRecord[]): string {
   const headerLines = [
     '# ---',
-    `# media_id = "${annotation.media_id}"`,
-    `# bopp_version = "${annotation.bopp_version}"`,
+    `# media_id = ${JSON.stringify(annotation.media_id)}`,
+    `# bopp_version = ${JSON.stringify(annotation.bopp_version)}`,
   ];
-  if (annotation.id) headerLines.push(`# id = "${annotation.id}"`);
+  if (annotation.id) headerLines.push(`# id = ${JSON.stringify(annotation.id)}`);
+  if (annotation.extent?.extent_type) {
+    headerLines.push(`# extent_type = ${JSON.stringify(annotation.extent.extent_type)}`);
+  }
+  if (annotation.payload?.payload_type) {
+    headerLines.push(`# payload_type = ${JSON.stringify(annotation.payload.payload_type)}`);
+  }
   headerLines.push('# ---');
 
   if (records.length === 0) {
     return headerLines.join('\n');
   }
 
-  // Columns to include
-  const keys = Object.keys(records[0]).filter(k => !k.startsWith('__'));
+  const keys = getDataTabularColumns(records);
   const csvHeader = keys.join(',');
 
-  const rows = records.map(r =>
-    keys
-      .map(k => {
-        const val = r[k];
-        if (val === undefined || val === null) return '';
-        if (typeof val === 'string' && (val.includes(',') || val.includes('"'))) {
-          return `"${val.replace(/"/g, '""')}"`;
-        }
-        return String(val);
-      })
-      .join(',')
-  );
+  const rows = records.map(r => keys.map(k => formatCsvCell(r[k])).join(','));
 
   return `${headerLines.join('\n')}\n${csvHeader}\n${rows.join('\n')}`;
 }

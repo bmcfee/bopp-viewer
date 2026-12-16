@@ -16,7 +16,8 @@
         "type": "array",
         "items": {
           "type": "string",
-          "format": "uuid"
+          "format": "uuid",
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-5[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
         }
       },
       "media_id": {
@@ -60,7 +61,8 @@
       "media_id",
       "payload",
       "bopp_version"
-    ]
+    ],
+    "additionalProperties": false
   },
   "confidence/agreement.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -97,7 +99,8 @@
     "required": [
       "confidence_type",
       "confidence"
-    ]
+    ],
+    "additionalProperties": false
   },
   "confidence/likelihood.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -121,7 +124,8 @@
     "required": [
       "confidence_type",
       "confidence"
-    ]
+    ],
+    "additionalProperties": false
   },
   "confidence/variance.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -144,7 +148,8 @@
     "required": [
       "confidence_type",
       "confidence"
-    ]
+    ],
+    "additionalProperties": false
   },
   "confidences.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -285,7 +290,8 @@
       "z",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/cartesian_time.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -374,7 +380,8 @@
       "z",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/cartesian_time_interval.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -472,7 +479,8 @@
       "z",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/midi_interval.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -521,7 +529,8 @@
       "duration",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/midi_tick.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -561,7 +570,8 @@
       "tick",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/pixel.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -618,7 +628,8 @@
       "y",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/pixel_box.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -692,7 +703,8 @@
       "height",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/score_interval.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -740,7 +752,8 @@
       "duration",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/score_interval_float.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -789,7 +802,8 @@
       "duration",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/score_quarter.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -829,7 +843,8 @@
       "quarter",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/score_quarter_float.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -869,7 +884,8 @@
       "quarter",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/spherical.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -957,7 +973,8 @@
       "radius",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/spherical_time.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1061,7 +1078,8 @@
       "radius",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/spherical_time_interval.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1174,7 +1192,8 @@
       "radius",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/text.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1218,7 +1237,8 @@
       "offset",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/text_interval.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1271,7 +1291,8 @@
       "length",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/time.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1311,7 +1332,8 @@
       "time",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/time_frequency_box.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1388,7 +1410,8 @@
       "freq_max",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/time_interval.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1437,7 +1460,8 @@
       "duration",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extent/time_uniform.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1482,7 +1506,8 @@
       "sampling_period",
       "disjoint",
       "exhaustive"
-    ]
+    ],
+    "additionalProperties": false
   },
   "extents.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1616,7 +1641,7 @@
       },
       "parameters": {
         "type": "object",
-        "description": "A object containing the parameters used by the algorithm."
+        "description": "An object containing the parameters used by the algorithm."
       }
     },
     "required": [
@@ -1624,7 +1649,8 @@
       "algorithm_id",
       "version",
       "parameters"
-    ]
+    ],
+    "additionalProperties": false
   },
   "metadata/crowd.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1655,7 +1681,8 @@
       "platform",
       "num_annotators",
       "consensus"
-    ]
+    ],
+    "additionalProperties": false
   },
   "metadata/derived.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1687,7 +1714,8 @@
     "required": [
       "metadata_type",
       "transform"
-    ]
+    ],
+    "additionalProperties": false
   },
   "metadata/human.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1712,7 +1740,8 @@
       "metadata_type",
       "annotator_id",
       "tool"
-    ]
+    ],
+    "additionalProperties": false
   },
   "metadata/other.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1732,7 +1761,8 @@
     "required": [
       "metadata_type",
       "notes"
-    ]
+    ],
+    "additionalProperties": false
   },
   "metadata/sensor.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1750,14 +1780,15 @@
       },
       "settings": {
         "type": "object",
-        "description": "A object containing the settings of the device."
+        "description": "An object containing the settings of the device."
       }
     },
     "required": [
       "metadata_type",
       "device",
       "settings"
-    ]
+    ],
+    "additionalProperties": false
   },
   "metadata.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1802,14 +1833,15 @@
         "description": "The metric position of the beat within the measure (e.g., 1 for downbeat, 2, 3, 4).",
         "items": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
         }
       }
     },
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/chord.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1832,7 +1864,8 @@
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/ext.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1888,7 +1921,8 @@
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/key_mode.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1911,7 +1945,8 @@
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/lyrics.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1939,7 +1974,8 @@
       "payload_type",
       "value",
       "language"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/marker.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1957,7 +1993,8 @@
     "required": [
       "payload_type",
       "description"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/mood_thayer.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1987,7 +2024,8 @@
       "payload_type",
       "valence",
       "arousal"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/note.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2010,7 +2048,8 @@
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/note_midi.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2032,7 +2071,8 @@
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/object.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2058,7 +2098,8 @@
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/relation.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2094,7 +2135,7 @@
             "live_performance"
           ]
         },
-        "description": "Array of relation types parallel to work_id."
+        "description": "Array of relation types parallel to value."
       }
     },
     "required": [
@@ -2124,7 +2165,8 @@
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payload/tempo.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -2147,7 +2189,8 @@
     "required": [
       "payload_type",
       "value"
-    ]
+    ],
+    "additionalProperties": false
   },
   "payloads.json": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

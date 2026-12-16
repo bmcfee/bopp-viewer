@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Custom Webpack configuration for JupyterLab Extension build
  * Explicitly resolves Node.js polyfills (process, path) required by Webpack 5

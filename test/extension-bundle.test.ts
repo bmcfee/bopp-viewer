@@ -12,6 +12,8 @@ test('JupyterLab Extension Bundle & Manifest Verification', async (t) => {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 
     assert.strictEqual(pkg.name, 'jupyterlab-bopp');
+    assert.strictEqual(pkg.version, '0.1.0');
+    assert.strictEqual(pkg.license, 'ISC');
     assert.ok(pkg.jupyterlab, 'package.json must have jupyterlab config');
     assert.strictEqual(pkg.jupyterlab.extension, true, 'jupyterlab.extension must be true');
     assert.strictEqual(pkg.jupyterlab.outputDir, 'jupyterlab_bopp/labextension');
@@ -114,7 +116,7 @@ test('JupyterLab Extension Bundle & Manifest Verification', async (t) => {
     assert.ok(remoteEntry, 'Webpack Module Federation remoteEntry.*.js must be present in labextension/static');
   });
 
-  await t.test('6. boppview console script is configured in pyproject.toml and setup.cfg', () => {
+  await t.test('6. Python packaging uses pyproject.toml (ISC, dynamic 0.1.0 version, boppview script)', () => {
     const pyproject = fs.readFileSync(path.resolve(rootDir, 'pyproject.toml'), 'utf8');
     assert.ok(
       pyproject.includes('boppview = "jupyterlab_bopp.cli:main"'),
@@ -124,16 +126,20 @@ test('JupyterLab Extension Bundle & Manifest Verification', async (t) => {
       pyproject.includes('"jupyterlab_bopp/standalone"'),
       'pyproject.toml must include standalone directory in sdist artifacts'
     );
+    assert.ok(
+      pyproject.includes('license = "ISC"'),
+      'pyproject.toml must declare ISC license'
+    );
+    assert.ok(
+      pyproject.includes('path = "jupyterlab_bopp/_version.py"'),
+      'pyproject.toml must read dynamic version from jupyterlab_bopp/_version.py'
+    );
+    assert.ok(fs.existsSync(path.resolve(rootDir, 'LICENSE')), 'LICENSE file must exist');
+    assert.ok(!fs.existsSync(path.resolve(rootDir, 'setup.py')), 'Legacy setup.py must be removed');
+    assert.ok(!fs.existsSync(path.resolve(rootDir, 'setup.cfg')), 'Legacy setup.cfg must be removed');
 
-    const setupCfg = fs.readFileSync(path.resolve(rootDir, 'setup.cfg'), 'utf8');
-    assert.ok(
-      setupCfg.includes('boppview = jupyterlab_bopp.cli:main'),
-      'setup.cfg must declare boppview under [options.entry_points]'
-    );
-    assert.ok(
-      setupCfg.includes('standalone/**'),
-      'setup.cfg must include standalone/** under [options.package_data]'
-    );
+    const versionPy = fs.readFileSync(path.resolve(rootDir, 'jupyterlab_bopp/_version.py'), 'utf8');
+    assert.ok(versionPy.includes('__version__ = "0.1.0"'), '_version.py must match 0.1.0');
   });
 
   await t.test('7. jupyterlab_bopp/cli.py and standalone assets exist', () => {
@@ -155,12 +161,57 @@ test('JupyterLab Extension Bundle & Manifest Verification', async (t) => {
     assert.ok(jsSize > 100000, 'standalone.js must be a substantial bundle (>100KB)');
   });
 
-  await t.test('8. boppview CLI --help and execution test', async () => {
-    const { execSync } = await import('node:child_process');
-    const helpOutput = execSync('python3 -m jupyterlab_bopp --help', { cwd: rootDir, encoding: 'utf8' });
+  await t.test('8. boppview CLI --help, --version, and HTTP server behavior', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const helpOutput = execFileSync('python3', ['-m', 'jupyterlab_bopp', '--help'], { cwd: rootDir, encoding: 'utf8' });
     assert.ok(helpOutput.includes('boppview'), 'CLI help must mention boppview');
     assert.ok(helpOutput.includes('--port'), 'CLI help must mention --port option');
     assert.ok(helpOutput.includes('--no-browser'), 'CLI help must mention --no-browser option');
+
+    const versionOutput = execFileSync('python3', ['-m', 'jupyterlab_bopp', '--version'], { cwd: rootDir, encoding: 'utf8' });
+    assert.ok(versionOutput.includes('0.1.0'), 'CLI --version must report 0.1.0');
+
+    // Exercise ThreadedBOPPServer directly in Python (in-process thread) for /api/ping, /api/data, and headers
+    const serverCheckScript = `
+import json, tempfile, threading, urllib.request
+from pathlib import Path
+from jupyterlab_bopp.cli import ThreadedBOPPServer, load_bopp_file
+
+with tempfile.TemporaryDirectory() as tmp:
+    # Directory path must be rejected by load_bopp_file
+    _, _, dir_err = load_bopp_file(Path(tmp))
+    assert dir_err and "not a regular file" in dir_err
+
+    sample = Path(tmp) / "test.bopp.json"
+    payload = {"id": "00000000-0000-5000-8000-000000000001", "bopp_version": "1.0", "media_id": "m1", "payload": {"payload_type": "tag", "value": ["ambient"]}}
+    sample.write_text(json.dumps(payload), encoding="utf-8")
+
+    standalone_dir = Path("jupyterlab_bopp/standalone").resolve()
+    server = ThreadedBOPPServer(("127.0.0.1", 0), sample, standalone_dir, "dark")
+    port = server.server_address[1]
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping") as resp:
+            assert resp.status == 200
+            assert "Access-Control-Allow-Origin" not in resp.headers
+            assert json.loads(resp.read())["status"] == "ok"
+
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/data") as resp:
+            assert resp.status == 200
+            assert "Access-Control-Allow-Origin" not in resp.headers
+            data = json.loads(resp.read())
+            assert data["error"] is None
+            assert data["filename"] == "test.bopp.json"
+            assert data["theme"] == "dark"
+            assert data["annotation"]["media_id"] == "m1"
+    finally:
+        server.shutdown()
+        server.server_close()
+print("CLI_SERVER_OK")
+`;
+    const serverOut = execFileSync('python3', ['-c', serverCheckScript], { cwd: rootDir, encoding: 'utf8' });
+    assert.ok(serverOut.includes('CLI_SERVER_OK'), 'ThreadedBOPPServer API check must pass');
   });
 
   await t.test('9. .gitignore excludes all build artifacts, bundles, and environment caches', () => {

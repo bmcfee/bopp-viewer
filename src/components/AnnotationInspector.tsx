@@ -1,11 +1,11 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Annotation Inspector & JSON Editor Component
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Copy, Check, Download, FileJson, Binary } from 'lucide-react';
 import type { BoppAnnotation } from '../types/bopp';
 import { serializeBoppJson, serializeBoppMsgpack } from '../utils/boppParser';
@@ -25,6 +25,12 @@ export const AnnotationInspector: React.FC<AnnotationInspectorProps> = ({
   const [editError, setEditError] = useState<string | null>(null);
 
   const jsonStr = serializeBoppJson(annotation, 2);
+
+  useEffect(() => {
+    setIsEditing(false);
+    setJsonText(jsonStr);
+    setEditError(null);
+  }, [jsonStr]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(jsonStr);

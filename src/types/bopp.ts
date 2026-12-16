@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * TypeScript definitions for BOPP (Bounded Observation Payload Protocol) v1.0
  * Based on https://github.com/bmcfee/bopp schemas/v1
@@ -400,7 +400,7 @@ export interface NotePayload {
 
 export interface NoteMidiPayload {
   payload_type: 'note_midi';
-  value: (number | string)[];
+  value: number[];
 }
 
 export interface ObjectPayload {
@@ -452,8 +452,6 @@ export interface AgreementConfidence {
   confidence: number[];
   num_annotators?: number[];
   num_annotators_common?: number;
-  n_annotators?: number[];
-  n_annotators_common?: number;
 }
 
 export interface LikelihoodConfidence {
@@ -541,8 +539,6 @@ export interface TabularRecord {
   confidence_duration?: number;
   num_annotators?: number;
   num_annotators_common?: number;
-  n_annotators?: number;
-  n_annotators_common?: number;
   n_agree?: number;
   agreement_ratio_str?: string;
   agreement_text?: string;

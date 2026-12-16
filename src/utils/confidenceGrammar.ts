@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * BOPP Grammar of Graphics for Confidence Ratings
  * Modular visual encodings combining Confidence Types (Likelihood, Agreement, Variance)
@@ -62,7 +62,7 @@ export function getAgreementGlyph(
     };
   }
 
-  // When n_annotators is not provided:
+  // When num_annotators is not provided:
   const starCount = Math.max(0, Math.min(5, Math.round(confidence * 5)));
   const dots = '●'.repeat(starCount) + '○'.repeat(5 - starCount);
   return {
@@ -196,7 +196,7 @@ export function buildIntervalConfidenceLayers(params: {
           },
           {
             calculate: confidenceType === 'agreement'
-              ? "datum.agreement_ratio_str != null ? ((datum.num_annotators != null ? datum.num_annotators : datum.n_annotators) >= 10 ? '👥 ' + datum.agreement_ratio_str : '👤 ' + datum.agreement_ratio_str) : round(datum.confidence * 100) + '%'"
+              ? "datum.agreement_ratio_str != null ? (datum.num_annotators >= 10 ? '👥 ' + datum.agreement_ratio_str : '👤 ' + datum.agreement_ratio_str) : round(datum.confidence * 100) + '%'"
               : "round(datum.confidence * 100) + '%'",
             as: '_badge_label',
           },
@@ -378,7 +378,7 @@ export function buildInstantaneousConfidenceLayers(params: {
           },
           {
             calculate: confidenceType === 'agreement'
-              ? "datum.agreement_ratio_str != null ? ((datum.num_annotators != null ? datum.num_annotators : datum.n_annotators) >= 10 ? '👥 ' + datum.agreement_ratio_str : '👤 ' + datum.agreement_ratio_str) : round(datum.confidence * 100) + '%'"
+              ? "datum.agreement_ratio_str != null ? (datum.num_annotators >= 10 ? '👥 ' + datum.agreement_ratio_str : '👤 ' + datum.agreement_ratio_str) : round(datum.confidence * 100) + '%'"
               : "round(datum.confidence * 100) + '%'",
             as: '_pin_label',
           },

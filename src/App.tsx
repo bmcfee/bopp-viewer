@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Main Application Component: JupyterLab BOPP Visualizer Plugin
  */
@@ -29,10 +29,10 @@ export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('bopp_theme');
     if (saved === 'light' || saved === 'dark') return saved;
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
-    return 'dark'; // Fallback to dark if matching fails
+    return 'dark';
   });
 
   // Keep HTML root class in sync with theme
@@ -71,20 +71,30 @@ export default function App() {
   const [files, setFiles] = useState<SampleFileInfo[]>(sortedDatasets);
   const [selectedFileId, setSelectedFileId] = useState<string>(sortedDatasets[0].id);
   const [currentAnnotation, setCurrentAnnotation] = useState<BoppAnnotation>(sortedDatasets[0].data);
+  const [activeGroupingIndex, setActiveGroupingIndex] = useState<number | null>(
+    sortedDatasets[0].data.groupings && sortedDatasets[0].data.groupings.length > 0 ? 0 : null
+  );
+  const [customVegaSpec, setCustomVegaSpec] = useState<Record<string, unknown> | null>(null);
   const [activeView, setActiveView] = useState<'visualizer' | 'vegaspec' | 'table' | 'raw' | 'validation' | 'extension'>('visualizer');
   const [uploadNotification, setUploadNotification] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const selectAnnotation = (ann: BoppAnnotation) => {
+    setCurrentAnnotation(ann);
+    setActiveGroupingIndex(ann.groupings && ann.groupings.length > 0 ? 0 : null);
+    setCustomVegaSpec(null);
+  };
 
   // Active file info
   const activeFile = useMemo(() => {
     return files.find(f => f.id === selectedFileId) || files[0];
   }, [files, selectedFileId]);
 
-  // Compute tabular representation
+  // Compute tabular representation synced with active grouping
   const tabularData = useMemo(() => {
-    return annotationToTabular(currentAnnotation);
-  }, [currentAnnotation]);
+    return annotationToTabular(currentAnnotation, activeGroupingIndex);
+  }, [currentAnnotation, activeGroupingIndex]);
 
   // Compute schema validation result
   const validationResult = useMemo(() => {
@@ -103,13 +113,13 @@ export default function App() {
           bytes[i] = binStr.charCodeAt(i);
         }
         const decoded = parseBoppMsgpack(bytes);
-        setCurrentAnnotation(decoded);
+        selectAnnotation(decoded);
       } catch (e) {
         console.error('Error decoding MessagePack, falling back to data object:', e);
-        setCurrentAnnotation(file.data);
+        selectAnnotation(file.data);
       }
     } else {
-      setCurrentAnnotation(file.data);
+      selectAnnotation(file.data);
     }
   };
 
@@ -145,7 +155,7 @@ export default function App() {
 
       setFiles(prev => [newFileInfo, ...prev]);
       setSelectedFileId(newId);
-      setCurrentAnnotation(annotation);
+      selectAnnotation(annotation);
       setActiveView('visualizer');
       setUploadNotification(`Loaded ${file.name} successfully! Extent: ${annotation.extent?.extent_type ?? 'none'}, Payload: ${annotation.payload.payload_type}`);
       setTimeout(() => setUploadNotification(null), 4000);
@@ -184,7 +194,10 @@ export default function App() {
       bopp_version: '1.0',
       metadata: {
         metadata_type: 'human',
+        annotator_id: 'user',
         tool: 'JupyterLab BOPP Editor',
+      },
+      sandbox: {
         description: 'New custom annotation',
       },
       extent: {
@@ -220,7 +233,7 @@ export default function App() {
 
     setFiles(prev => [newFileInfo, ...prev]);
     setSelectedFileId(newId);
-    setCurrentAnnotation(blankAnnotation);
+    selectAnnotation(blankAnnotation);
     setActiveView('visualizer');
   };
 
@@ -285,6 +298,13 @@ export default function App() {
                 annotation={currentAnnotation}
                 tabularData={tabularData}
                 theme={theme}
+                activeGroupingIndex={activeGroupingIndex}
+                onActiveGroupingChange={idx => {
+                  setActiveGroupingIndex(idx);
+                  setCustomVegaSpec(null);
+                }}
+                customSpec={customVegaSpec}
+                onClearCustomSpec={() => setCustomVegaSpec(null)}
                 onViewSpecClick={() => setActiveView('vegaspec')}
               />
             )}
@@ -294,7 +314,11 @@ export default function App() {
                 annotation={currentAnnotation}
                 tabularData={tabularData}
                 theme={theme}
-                onApplyCustomSpec={() => setActiveView('visualizer')}
+                activeGroupingIndex={activeGroupingIndex}
+                onApplyCustomSpec={spec => {
+                  setCustomVegaSpec(spec);
+                  setActiveView('visualizer');
+                }}
               />
             )}
 
@@ -308,7 +332,7 @@ export default function App() {
             {activeView === 'raw' && (
               <AnnotationInspector
                 annotation={currentAnnotation}
-                onUpdateAnnotation={updated => setCurrentAnnotation(updated)}
+                onUpdateAnnotation={updated => selectAnnotation(updated)}
               />
             )}
 

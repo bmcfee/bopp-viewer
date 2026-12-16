@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * High-Precision Spectrogram Generator Engine
  * Computes Short-Time Fourier Transform (STFT) from AudioBuffer and renders to HTML5 Canvas or PNG Data URL.
@@ -116,6 +116,22 @@ function interpolateColor(val: number, cmap: SpectrogramColormap): [number, numb
     }
   }
 
+  if (cmap === 'cividis') {
+    if (t < 0.25) {
+      const u = t / 0.25;
+      return [Math.floor(0 + u * (65 - 0)), Math.floor(32 + u * (77 - 32)), Math.floor(76 + u * (107 - 76))];
+    } else if (t < 0.5) {
+      const u = (t - 0.25) / 0.25;
+      return [Math.floor(65 + u * (124 - 65)), Math.floor(77 + u * (123 - 77)), Math.floor(107 + u * (120 - 107))];
+    } else if (t < 0.75) {
+      const u = (t - 0.5) / 0.25;
+      return [Math.floor(124 + u * (188 - 124)), Math.floor(123 + u * (175 - 123)), Math.floor(120 + u * (111 - 120))];
+    } else {
+      const u = (t - 0.75) / 0.25;
+      return [Math.floor(188 + u * (253 - 188)), Math.floor(175 + u * (234 - 175)), Math.floor(111 + u * (69 - 111))];
+    }
+  }
+
   // Default: Magma (optimal dark mode scientific colormap)
   if (t < 0.25) {
     const u = t / 0.25;
@@ -155,8 +171,10 @@ export function renderAudioSpectrogram(
 ) {
   const sampleRate = audioBuffer.sampleRate;
   const pcm = audioBuffer.getChannelData(0);
-  const fftSize = options.fftSize || 512;
-  const hopSize = options.hopSize || 256;
+  const rawFftSize = options.fftSize || 512;
+  // Ensure fftSize is a power of 2 >= 16 for radix-2 Cooley-Tukey FFT
+  const fftSize = Math.max(16, 1 << Math.round(Math.log2(Math.max(16, rawFftSize))));
+  const hopSize = Math.max(1, options.hopSize || Math.floor(fftSize / 2));
   const maxFreq = options.maxFreqHz || Math.min(8000, sampleRate / 2);
   const minFreq = Math.max(0, options.minFreqHz || 0);
   const colormap = options.colormap || 'magma';

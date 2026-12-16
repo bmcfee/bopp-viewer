@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Preloaded BOPP Benchmark and Showcase Datasets
  */
@@ -22,6 +22,16 @@ export interface SampleFileInfo {
 }
 
 // Drive benchmark dataset from bmcfee/bopp
+const DRIVE_TIMES = [
+  0.0, 2.136, 3.065, 6.966, 16.997, 20.526, 22.663, 24.613,
+  26.564, 28.514, 31.300, 32.415, 33.344, 34.366, 36.316, 38.266,
+  40.310, 42.260, 44.304, 46.161, 48.205, 50.805, 52.013, 53.963,
+  55.914, 57.957, 59.815, 62.601, 63.716, 64.737, 65.759, 67.617,
+  69.660, 71.610, 73.654, 75.604, 77.555, 79.505, 83.406, 85.357,
+  87.307, 89.258, 91.208, 93.344, 94.087, 95.202, 96.131, 97.152,
+  99.010, 101.053, 103.097, 104.954, 106.812, 108.948, 110.899
+];
+const DRIVE_MAX_TIME = 114.707;
 const DRIVE_DATA: BoppAnnotation = {
   media_id: "mbid:c8b417c8-04fb-4972-aeaf-161b4742a08d",
   bopp_version: "1.0",
@@ -44,25 +54,9 @@ const DRIVE_DATA: BoppAnnotation = {
     disjoint: true,
     exhaustive: true,
     min_time: 0.0,
-    max_time: 114.707,
-    time: [
-      0.0, 2.136, 3.065, 6.966, 16.997, 20.526, 22.663, 24.613,
-      26.564, 28.514, 31.300, 32.415, 33.344, 34.366, 36.316, 38.266,
-      40.310, 42.260, 44.304, 46.161, 48.205, 50.805, 52.013, 53.963,
-      55.914, 57.957, 59.815, 62.601, 63.716, 64.737, 65.759, 67.617,
-      69.660, 71.610, 73.654, 75.604, 77.555, 79.505, 83.406, 85.357,
-      87.307, 89.258, 91.208, 93.344, 94.087, 95.202, 96.131, 97.152,
-      99.010, 101.053, 103.097, 104.954, 106.812, 108.948, 110.899
-    ],
-    duration: [
-      2.136, 0.929, 3.901, 10.031, 3.529, 2.136, 1.950, 1.951,
-      1.950, 2.786, 1.115, 0.929, 1.022, 1.950, 1.950, 2.043,
-      1.950, 2.043, 1.858, 2.043, 2.601, 1.207, 1.950, 1.951,
-      2.043, 1.858, 2.786, 1.115, 1.022, 1.022, 1.858, 2.043,
-      1.950, 2.044, 1.950, 1.951, 1.950, 3.901, 1.951, 1.950,
-      1.951, 1.950, 2.136, 0.743, 1.115, 0.929, 1.022, 1.858,
-      2.043, 2.044, 1.857, 1.858, 2.136, 1.950, 3.808
-    ]
+    max_time: DRIVE_MAX_TIME,
+    time: DRIVE_TIMES,
+    duration: DRIVE_TIMES.map((t, i) => (i + 1 < DRIVE_TIMES.length ? DRIVE_TIMES[i + 1] : DRIVE_MAX_TIME) - t)
   },
   payload: {
     payload_type: "chord",
@@ -206,7 +200,7 @@ const MOZART_DATA: BoppAnnotation = {
     {
       name: "Harmonic Phrase",
       disjoint: false,
-      exhaustive: true,
+      exhaustive: false,
       labels: { "Opening Tonic Arpeggio": 0, "Sequential Descent": 1, "Cadential Resolution": 2 },
       ids: mozartNotes.map(n => (n.t < 4.5 ? 0 : n.t < 8.0 ? 1 : 2))
     }
@@ -284,7 +278,7 @@ const NOTE_NAMES_PIANOROLL_DATA: BoppAnnotation = {
   },
   sandbox: {
     piece: "Diatonic Motif (Note Names: C3, D3, E3, G3, A3, C4)",
-    description: "time_interval extent with note_midi string names demonstrating non-equidistant numerical pitch axis"
+    description: "time_interval extent with SPN note names demonstrating non-equidistant numerical pitch axis"
   },
   extent: {
     extent_type: "time_interval",
@@ -294,7 +288,7 @@ const NOTE_NAMES_PIANOROLL_DATA: BoppAnnotation = {
     duration: [0.5, 0.5, 0.5, 0.5, 0.5, 0.8]
   },
   payload: {
-    payload_type: "note_midi",
+    payload_type: "note",
     value: ["C3", "D3", "E3", "G3", "A3", "C4"]
   },
   confidence: {
@@ -399,21 +393,17 @@ const CROWD_AGREEMENT_DATA: BoppAnnotation = {
   media_id: "audio:pop_anthem_master",
   bopp_version: "1.0",
   metadata: {
-    metadata_type: "human",
-    annotator_id: "mturk_crowd_pool_25",
-    tool: "crowd_audio_annotator",
-    description: "Crowdsourced consensus annotation of musical form across 25 independent listeners",
-    parameters: {
-      pool_size: 25,
-      agreement_metric: "fleiss_kappa",
-      consensus_rule: "majority_vote"
-    }
+    metadata_type: "crowd",
+    platform: "Amazon Mechanical Turk",
+    num_annotators: 25,
+    consensus: "majority_vote"
   },
   sandbox: {
     study: "Crowdsourced Music Form Consensus Benchmark",
-    platform: "Amazon Mechanical Turk",
-    qualification: "Ear-training & form identification qualification passed",
-    workers_total: 25
+    description: "Crowdsourced consensus annotation of musical form across 25 independent listeners",
+    tool: "crowd_audio_annotator",
+    agreement_metric: "fleiss_kappa",
+    qualification: "Ear-training & form identification qualification passed"
   },
   extent: {
     extent_type: "time_interval",
@@ -575,7 +565,7 @@ const KEY_GLOBAL_DATA: BoppAnnotation = {
   },
   payload: {
     payload_type: "key_mode",
-    value: ["C:maj", "A:min"]
+    value: ["C:major", "A:minor"]
   },
   confidence: {
     confidence_type: "likelihood",
@@ -605,7 +595,7 @@ const KEY_MODULATION_DATA: BoppAnnotation = {
   },
   payload: {
     payload_type: "key_mode",
-    value: ["C:min", "E♭:maj", "G:min", "C:min", "C:maj"]
+    value: ["C:minor", "E♭:major", "G:minor", "C:minor", "C:major"]
   },
   confidence: {
     confidence_type: "likelihood",
@@ -634,7 +624,7 @@ const KEY_SCORE_DATA: BoppAnnotation = {
   },
   payload: {
     payload_type: "key_mode",
-    value: ["C:maj", "G:maj", "A:min", "C:maj"]
+    value: ["C:major", "G:major", "A:minor", "C:major"]
   },
   confidence: {
     confidence_type: "likelihood",
@@ -802,14 +792,14 @@ const TAGS_GLOBAL_DATA: BoppAnnotation = {
   groupings: [
     {
       name: "Tag Facet",
-      disjoint: true,
-      exhaustive: true,
+      disjoint: false,
+      exhaustive: false,
       labels: { "Genre / Style": 0, "Instrumentation": 1, "Dynamics & Mood": 2 },
       ids: [0, 0, 1, 1, 2, 2]
     },
     {
       name: "Taxonomy Source",
-      disjoint: true,
+      disjoint: false,
       exhaustive: false,
       labels: { "MusicBrainz Core": 0, "AcousticBrainz Mood": 1 },
       ids: [0, 0, 0, 0, 1, 1]
@@ -875,7 +865,7 @@ const TAGS_OVERLAPPING_DATA: BoppAnnotation = {
     {
       name: "Mix Bus Stem",
       disjoint: false,
-      exhaustive: true,
+      exhaustive: false,
       labels: { "Rhythm & Harmony": 0, "Lead & Solo": 1 },
       ids: [0, 0, 1, 0, 1]
     }
@@ -1369,9 +1359,9 @@ const SPHERICAL_TIME_DATA: BoppAnnotation = {
   extent: {
     extent_type: "spherical_time",
     disjoint: true,
-    exhaustive: true,
+    exhaustive: false,
     min_azimuth: -180,
-    max_azimuth: 180,
+    max_azimuth: 179.999,
     min_elevation: -90,
     max_elevation: 90,
     azimuth: [-120.0, -90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0, 120.0],
@@ -1573,7 +1563,7 @@ const HIERARCHICAL_SEGMENTATION_DATA: BoppAnnotation = {
     {
       name: "Thematic Family",
       disjoint: false,
-      exhaustive: true,
+      exhaustive: false,
       labels: { "Framing (Intro/Coda)": 0, "Verse Material": 1, "Chorus Material": 2 },
       ids: [
         0, 1, 2, 0,
@@ -1629,7 +1619,7 @@ const POLYPHONIC_F0_GROUPED_DATA: BoppAnnotation = {
     {
       name: "Phrase Half (Non-Disjoint)",
       disjoint: false,
-      exhaustive: true,
+      exhaustive: false,
       labels: { "Ascending Arch (0-1.5s)": 0, "Descending Resolution (1.5-3.0s)": 1 },
       ids: [
         ...duetTimes.map(t => (t <= 1.5 ? 0 : 1)),
@@ -2021,9 +2011,9 @@ export const SAMPLE_DATASETS: SampleFileInfo[] = [
     title: "Note Names Scale: C3, D3, E3 (Numerical Pitch)",
     category: "music",
     format: "json",
-    description: "time_interval extent with note_midi string names (C3, D3, E3...): numerical pitch axis reflects true semitone spacing.",
+    description: "time_interval extent with SPN note names (C3, D3, E3...): numerical pitch axis reflects true semitone spacing.",
     extentType: "time_interval",
-    payloadType: "note_midi",
+    payloadType: "note",
     confidenceType: "likelihood",
     data: NOTE_NAMES_PIANOROLL_DATA,
   },

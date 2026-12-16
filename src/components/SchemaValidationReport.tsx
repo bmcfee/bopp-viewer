@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Schema Validation & Compliance Report Component
  */
@@ -49,7 +49,11 @@ export const SchemaValidationReport: React.FC<SchemaValidationReportProps> = ({
                   ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border-emerald-300'
                   : 'bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300 border-red-300'
               }`}>
-                {validationResult.isValid ? 'PASSED (100% COMPLIANT)' : 'ISSUES DETECTED'}
+                {validationResult.isValid
+                  ? validationResult.checksSummary.warnings === 0
+                    ? 'PASSED (COMPLIANT)'
+                    : 'PASSED (WITH WARNINGS)'
+                  : 'ISSUES DETECTED'}
               </span>
             </h3>
             <p className="text-neutral-500 mt-0.5">
@@ -61,7 +65,15 @@ export const SchemaValidationReport: React.FC<SchemaValidationReportProps> = ({
         {/* Score indicator */}
         <div className="flex items-center gap-4 text-right">
           <div>
-            <div className="text-2xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+            <div
+              className={`text-2xl font-bold font-mono ${
+                validationResult.isValid
+                  ? validationResult.checksSummary.warnings === 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                  : 'text-red-600 dark:text-red-400'
+              }`}
+            >
               {validationResult.score}%
             </div>
             <div className="text-[11px] text-neutral-400">Compliance Score</div>
@@ -153,7 +165,7 @@ export const SchemaValidationReport: React.FC<SchemaValidationReportProps> = ({
           </h4>
         </div>
         <p className="text-neutral-600 dark:text-neutral-300 text-[11px] leading-relaxed">
-          Just as BOPP uses <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">datamodel-code-generator</code> on the Python end to derive msgspec/pydantic models, this plugin executes <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">json-schema-to-typescript</code> via <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">scripts/generate_types.ts</code> in the <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">prebuild</code> lifecycle hook. TypeScript definitions are automatically compiled from <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">schemas/v1/*.json</code> whenever the codebase compiles.
+          Just as BOPP uses <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">datamodel-code-generator</code> on the Python end to derive msgspec/pydantic models, this plugin executes <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">json-schema-to-typescript</code> via <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">scripts/generate_types.mjs</code> in the <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">prebuild</code> lifecycle hook. TypeScript definitions are automatically compiled from <code className="bg-white/80 dark:bg-neutral-800 px-1 py-0.5 rounded font-mono">schemas/v1/*.json</code> whenever the codebase compiles.
         </p>
       </div>
 
@@ -232,7 +244,7 @@ export const SchemaValidationReport: React.FC<SchemaValidationReportProps> = ({
                   src/types/generated/boppSchemaTypes.ts
                 </div>
                 <div className="text-neutral-500 text-[11px]">
-                  Auto-compiled by scripts/generate_types.ts
+                  Auto-compiled by scripts/generate_types.mjs
                 </div>
               </div>
               <pre className="font-mono text-[11px] text-neutral-800 dark:text-neutral-200 overflow-auto max-h-72 leading-relaxed">

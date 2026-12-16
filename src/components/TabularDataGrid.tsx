@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Tabular DataFrame View Component (Matching bopp.util.to_dataframe)
  */
@@ -8,7 +8,7 @@
 import React, { useState, useMemo } from 'react';
 import { Download, Search, ArrowUpDown, Filter } from 'lucide-react';
 import type { BoppAnnotation, TabularRecord } from '../types/bopp';
-import { exportToBoppCsv } from '../utils/boppParser';
+import { exportToBoppCsv, getDataTabularColumns } from '../utils/boppParser';
 
 interface TabularDataGridProps {
   annotation: BoppAnnotation;
@@ -24,17 +24,10 @@ export const TabularDataGrid: React.FC<TabularDataGridProps> = ({
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
   const [minConfidence, setMinConfidence] = useState<number>(0);
 
-  // Discover all keys in dataset
+  // Discover user-facing data columns in dataset (excluding internal/display-only keys)
   const columns = useMemo(() => {
     if (tabularData.length === 0) return ['__index'];
-    const keys = new Set<string>();
-    keys.add('__index');
-    for (const row of tabularData) {
-      for (const k of Object.keys(row)) {
-        if (!k.startsWith('__')) keys.add(k);
-      }
-    }
-    return Array.from(keys);
+    return ['__index', ...getDataTabularColumns(tabularData)];
   }, [tabularData]);
 
   // Filtering and sorting
@@ -103,7 +96,7 @@ export const TabularDataGrid: React.FC<TabularDataGridProps> = ({
             />
           </div>
 
-          {annotation.confidence && (
+          {annotation.confidence && annotation.confidence.confidence_type !== 'variance' && (
             <div className="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 font-medium">
               <Filter className="w-3 h-3 text-slate-500" />
               <span>Min Conf:</span>

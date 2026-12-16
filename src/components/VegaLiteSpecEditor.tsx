@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Vega-Lite Specification Editor Component
  */
@@ -14,6 +14,7 @@ interface VegaLiteSpecEditorProps {
   annotation: BoppAnnotation;
   tabularData: TabularRecord[];
   theme: 'light' | 'dark';
+  activeGroupingIndex?: number | null;
   onApplyCustomSpec?: (spec: Record<string, unknown>) => void;
 }
 
@@ -21,6 +22,7 @@ export const VegaLiteSpecEditor: React.FC<VegaLiteSpecEditorProps> = ({
   annotation,
   tabularData,
   theme,
+  activeGroupingIndex,
   onApplyCustomSpec,
 }) => {
   const [specText, setSpecText] = useState<string>('');
@@ -30,10 +32,10 @@ export const VegaLiteSpecEditor: React.FC<VegaLiteSpecEditorProps> = ({
 
   // Generate initial spec
   useEffect(() => {
-    const generated = buildBoppVegaLiteSpec(annotation, tabularData, { theme });
+    const generated = buildBoppVegaLiteSpec(annotation, tabularData, { theme, activeGroupingIndex });
     setSpecText(JSON.stringify(generated, null, 2));
     setErrorMsg(null);
-  }, [annotation, tabularData, theme]);
+  }, [annotation, tabularData, theme, activeGroupingIndex]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(specText);
@@ -42,7 +44,7 @@ export const VegaLiteSpecEditor: React.FC<VegaLiteSpecEditorProps> = ({
   };
 
   const handleReset = () => {
-    const generated = buildBoppVegaLiteSpec(annotation, tabularData, { theme });
+    const generated = buildBoppVegaLiteSpec(annotation, tabularData, { theme, activeGroupingIndex });
     setSpecText(JSON.stringify(generated, null, 2));
     setErrorMsg(null);
     setSuccessMsg('Restored generated default specification.');

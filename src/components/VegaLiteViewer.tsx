@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Interactive Vega-Lite Visualizer Component with Intelligent Media Linking
  * Supports Drag & Drop of Audio & Image files, synchronized playhead,
@@ -14,7 +14,6 @@ import {
   Play,
   Pause,
   RotateCcw,
-  Sliders,
   Download,
   Filter,
   Eye,
@@ -62,6 +61,10 @@ interface VegaLiteViewerProps {
   annotation: BoppAnnotation;
   tabularData: TabularRecord[];
   theme: 'light' | 'dark';
+  activeGroupingIndex?: number | null;
+  onActiveGroupingChange?: (index: number | null) => void;
+  customSpec?: Record<string, unknown> | null;
+  onClearCustomSpec?: () => void;
   onViewSpecClick: () => void;
 }
 
@@ -81,6 +84,10 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
   annotation,
   tabularData,
   theme,
+  activeGroupingIndex: controlledGroupingIndex,
+  onActiveGroupingChange,
+  customSpec,
+  onClearCustomSpec,
   onViewSpecClick,
 }) => {
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -100,13 +107,21 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
   // Vega-Lite composition states: bidirectional confidence filter & active grouping selector
   const [minConfidenceFilter, setMinConfidenceFilter] = useState<number>(0);
   const [maxConfidenceFilter, setMaxConfidenceFilter] = useState<number>(1);
-  const [activeGroupingIndex, setActiveGroupingIndex] = useState<number | null>(
+  const [internalGroupingIndex, setInternalGroupingIndex] = useState<number | null>(
     annotation.groupings && annotation.groupings.length > 0 ? 0 : null
   );
-
-  useEffect(() => {
-    setActiveGroupingIndex(annotation.groupings && annotation.groupings.length > 0 ? 0 : null);
-  }, [annotation]);
+  const activeGroupingIndex =
+    controlledGroupingIndex !== undefined ? controlledGroupingIndex : internalGroupingIndex;
+  const setActiveGroupingIndex = useCallback(
+    (next: number | null) => {
+      if (onActiveGroupingChange) {
+        onActiveGroupingChange(next);
+      } else {
+        setInternalGroupingIndex(next);
+      }
+    },
+    [onActiveGroupingChange]
+  );
 
   const audioPlayerRef = useRef<BoppAudioPlayer | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -117,34 +132,54 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
   const lastUiUpdateTimeRef = useRef<number>(0);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [linkedMedia, setLinkedMedia] = useState<LinkedMedia | null>(null);
+  const linkedMediaRef = useRef<LinkedMedia | null>(null);
+  linkedMediaRef.current = linkedMedia;
   const [activeMediaTab, setActiveMediaTab] = useState<'chart' | 'overlay'>('chart');
   const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [compatibilityNotice, setCompatibilityNotice] = useState<string | null>(null);
   const [showSpectrogram, setShowSpectrogram] = useState<boolean>(true);
+  const [spectrogramFreqRange, setSpectrogramFreqRange] = useState<[number, number]>([0, 8000]);
   const [badgeSearchQuery, setBadgeSearchQuery] = useState<string>('');
   const [copiedBadges, setCopiedBadges] = useState<boolean>(false);
 
-  // Media link should reset when swapping out annotation data
+  const revokeMediaUrl = useCallback((media: LinkedMedia | null) => {
+    if (media?.url && media.url.startsWith('blob:')) {
+      URL.revokeObjectURL(media.url);
+    }
+  }, []);
+
+  // Revoke any active blob URL on unmount
+  useEffect(() => {
+    return () => {
+      revokeMediaUrl(linkedMediaRef.current);
+    };
+  }, [revokeMediaUrl]);
+
+  // Media link and transient selection state should reset when swapping out annotation data
   const annotationUniqueKey = `${annotation.id ?? ''}_${annotation.media_id ?? ''}_${annotation.payload?.payload_type ?? ''}_${annotation.extent?.extent_type ?? 'none'}`;
   const prevAnnotationUniqueKeyRef = useRef<string>(annotationUniqueKey);
 
   useEffect(() => {
     if (prevAnnotationUniqueKeyRef.current !== annotationUniqueKey) {
       prevAnnotationUniqueKeyRef.current = annotationUniqueKey;
-      if (linkedMedia?.type === 'audio') {
+      if (linkedMediaRef.current?.type === 'audio') {
         audioPlayerRef.current?.setLinkedAudioElement(null);
       }
+      revokeMediaUrl(linkedMediaRef.current);
       setLinkedMedia(null);
       setActiveMediaTab('chart');
+      setActiveItem(null);
       setIsPlaying(false);
       setCurrentTime(0);
       setPlotBounds(null);
-      setActiveGroupingIndex(annotation.groupings && annotation.groupings.length > 0 ? 0 : null);
+      if (!onActiveGroupingChange) {
+        setInternalGroupingIndex(annotation.groupings && annotation.groupings.length > 0 ? 0 : null);
+      }
       setBadgeSearchQuery('');
       setMinConfidenceFilter(0);
       setMaxConfidenceFilter(1);
     }
-  }, [annotationUniqueKey, linkedMedia, annotation.groupings]);
+  }, [annotationUniqueKey, annotation.groupings, onActiveGroupingChange, revokeMediaUrl]);
 
   // Selected / Hovered item details
   const [activeItem, setActiveItem] = useState<TabularRecord | null>(null);
@@ -153,10 +188,10 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
   const payloadType = annotation.payload.payload_type;
   const isDark = theme === 'dark';
 
-  // Identify global genres / tags without confidence rating
+  // Identify global tags without confidence rating
   const isGlobalNoConfGenres = useMemo(() => {
-    const isGlobal = !extentType || (extentType as string) === 'none';
-    const isTag = (payloadType as string) === 'genre' || payloadType === 'tag';
+    const isGlobal = !extentType;
+    const isTag = payloadType === 'tag';
     const hasConf = Boolean(annotation.confidence?.confidence_type) && tabularData.some(d => typeof d.confidence === 'number');
     return isGlobal && isTag && !hasConf;
   }, [extentType, payloadType, annotation.confidence?.confidence_type, tabularData]);
@@ -193,7 +228,16 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
     () => resolveActiveGrouping(annotation, activeGroupingIndex),
     [annotation, activeGroupingIndex]
   );
-  const duration = linkedMedia?.duration || stats.duration || 10;
+  const isPixelExtent = extentType === 'pixel_box' || extentType === 'pixel';
+  const hasTimeline = Boolean(
+    extentType?.includes('time') ||
+    extentType?.includes('midi') ||
+    extentType?.includes('score') ||
+    canSonify ||
+    linkedMedia?.type === 'audio'
+  );
+  const measuredDuration = linkedMedia?.duration ?? stats.duration;
+  const duration = measuredDuration ?? 10;
   const durationRef = useRef<number>(duration);
   durationRef.current = duration;
 
@@ -397,7 +441,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
     });
 
     return () => {
-      player.stop();
+      player.dispose();
     };
   }, []);
 
@@ -445,6 +489,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
       }
     }
 
+    setSpectrogramFreqRange([Math.round(minF), Math.round(maxF)]);
     renderAudioSpectrogram(linkedMedia.audioBuffer, spectrogramCanvasRef.current, {
       width: plotBounds.width,
       height: plotBounds.height,
@@ -494,10 +539,6 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
   const handleSpeedChange = (spd: number) => {
     setPlaybackSpeed(spd);
     audioPlayerRef.current?.setSpeed(spd);
-  };
-
-  const handleResetZoom = () => {
-    handleZoomPreset('all');
   };
 
   const handleZoomPreset = (mode: 'all' | 'in' | 'out' | 'left' | 'right') => {
@@ -621,6 +662,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
 
   // Build the Vega-Lite specification - decoupled from currentTime to prevent view re-embedding during playback
   const vegaSpec = useMemo(() => {
+    if (customSpec) return customSpec;
     const options: VegaLiteBuilderOptions = {
       theme,
       colorScheme: 'mir_eval_fifths',
@@ -637,6 +679,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
     };
     return buildBoppVegaLiteSpec(annotation, isGlobalNoConfGenres ? filteredTabularData : tabularData, options);
   }, [
+    customSpec,
     annotation,
     isGlobalNoConfGenres,
     filteredTabularData,
@@ -867,6 +910,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
       return;
     }
 
+    revokeMediaUrl(linkedMediaRef.current);
     const url = URL.createObjectURL(file);
 
     if (check.mediaType === 'audio') {
@@ -949,6 +993,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
 
   // Quick Demo Media loader
   const handleLoadDemoSheetMusic = () => {
+    revokeMediaUrl(linkedMediaRef.current);
     const url = generateDemoSheetMusicUrl();
     setLinkedMedia({
       type: 'image',
@@ -961,6 +1006,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
   };
 
   const handleLoadDemoAudio = async () => {
+    revokeMediaUrl(linkedMediaRef.current);
     const demo = generateDemoAudioForAnnotation(annotation);
     const audioEl = new Audio(demo.url);
 
@@ -993,6 +1039,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
     if (linkedMedia?.type === 'audio') {
       audioPlayerRef.current?.setLinkedAudioElement(null);
     }
+    revokeMediaUrl(linkedMedia);
     setLinkedMedia(null);
     setActiveMediaTab('chart');
   };
@@ -1088,11 +1135,11 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
               <span className="text-slate-900 dark:text-slate-100 font-bold">{stats.confidenceType}</span>
             </>
           )}
-          {duration !== null && (
+          {measuredDuration !== null && (
             <>
               <span className="text-slate-300 dark:text-neutral-700">·</span>
               <span>span:</span>
-              <span className="tabular-nums font-semibold">{duration.toFixed(2)}s</span>
+              <span className="tabular-nums font-semibold">{measuredDuration.toFixed(2)}s</span>
             </>
           )}
         </div>
@@ -1105,7 +1152,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
             className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-300 dark:border-blue-800 rounded hover:bg-blue-100 dark:hover:bg-blue-900/60 transition-colors shadow-2xs"
             title="Link external audio or image file to this annotation"
           >
-            {extentType === 'pixel_box' ? (
+            {isPixelExtent ? (
               <ImageIcon className="w-3.5 h-3.5" />
             ) : (
               <Music className="w-3.5 h-3.5" />
@@ -1114,7 +1161,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
           </button>
 
           {/* Quick Demo Media Shortcuts */}
-          {extentType === 'pixel_box' && !linkedMedia && (
+          {isPixelExtent && !linkedMedia && (
             <button
               onClick={handleLoadDemoSheetMusic}
               className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
@@ -1136,8 +1183,8 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
             </button>
           )}
 
-          {/* Toggle View Mode for Pixel Boxes */}
-          {extentType === 'pixel_box' && linkedMedia?.type === 'image' && (
+          {/* Toggle View Mode for Pixel / Pixel Box Annotations */}
+          {isPixelExtent && linkedMedia?.type === 'image' && (
             <div className="flex items-center rounded border border-slate-300 dark:border-neutral-700 overflow-hidden text-xs">
               <button
                 onClick={() => setActiveMediaTab('chart')}
@@ -1187,6 +1234,23 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Custom Spec Override Banner */}
+      {customSpec && (
+        <div className="px-4 py-1.5 bg-indigo-50 dark:bg-indigo-950/40 border-b border-indigo-200 dark:border-indigo-900/60 flex items-center justify-between text-xs">
+          <span className="font-medium text-indigo-900 dark:text-indigo-200">
+            Rendering custom Vega-Lite specification from the Spec Editor.
+          </span>
+          {onClearCustomSpec && (
+            <button
+              onClick={onClearCustomSpec}
+              className="text-xs text-indigo-700 dark:text-indigo-300 hover:underline font-semibold"
+            >
+              Restore Generated Spec
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Linked Media Status Badge (if media is currently attached) */}
       {linkedMedia && (
@@ -1317,7 +1381,7 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
                         />
                         <div className="absolute bottom-1 right-1.5 px-1.5 py-0.5 rounded bg-black/60 text-[10px] font-mono text-white/90 backdrop-blur-xs flex items-center gap-1">
                           <Radio className="w-3 h-3 text-emerald-400" />
-                          <span>STFT Spectrogram (0–8,000 Hz)</span>
+                          <span>STFT Spectrogram ({spectrogramFreqRange[0].toLocaleString()}–{spectrogramFreqRange[1].toLocaleString()} Hz)</span>
                         </div>
                       </div>
                     ) : (
@@ -1439,7 +1503,6 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
           )}
 
           {/* Composition Controls Bar */}
-          {/* Composition Controls Bar */}
           <div className="mt-3 p-3 bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-800 rounded-lg flex flex-wrap items-center justify-between gap-3 text-xs shadow-2xs">
             {/* Bidirectional Confidence Filter */}
             {Boolean(stats.confidenceType && (stats.minConfidence !== null || tabularData.some(d => typeof d.confidence === 'number'))) && (
@@ -1560,48 +1623,50 @@ export const VegaLiteViewer: React.FC<VegaLiteViewerProps> = ({
                 </div>
               )}
 
-              {/* Timeline Zoom Presets */}
-              <div className="flex items-center gap-1 bg-slate-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded border border-slate-300 dark:border-neutral-700 shadow-2xs">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mr-0.5">Timeline:</span>
-                <button
-                  onClick={() => handleZoomPreset('all')}
-                  className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
-                  title="Zoom out to show entire piece (100%)"
-                >
-                  <Maximize2 className="w-2.5 h-2.5" />
-                  <span>All</span>
-                </button>
-                <button
-                  onClick={() => handleZoomPreset('in')}
-                  className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
-                  title="Zoom in 2x"
-                >
-                  <ZoomIn className="w-2.5 h-2.5" />
-                  <span>In</span>
-                </button>
-                <button
-                  onClick={() => handleZoomPreset('out')}
-                  className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
-                  title="Zoom out 2x"
-                >
-                  <ZoomOut className="w-2.5 h-2.5" />
-                  <span>Out</span>
-                </button>
-                <button
-                  onClick={() => handleZoomPreset('left')}
-                  className="p-0.5 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
-                  title="Pan window left"
-                >
-                  <ChevronLeft className="w-3 h-3" />
-                </button>
-                <button
-                  onClick={() => handleZoomPreset('right')}
-                  className="p-0.5 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
-                  title="Pan window right"
-                >
-                  <ChevronRight className="w-3 h-3" />
-                </button>
-              </div>
+              {/* Timeline Zoom Presets (only for temporal / metric timeline extents) */}
+              {hasTimeline && (
+                <div className="flex items-center gap-1 bg-slate-100 dark:bg-neutral-800 px-1.5 py-0.5 rounded border border-slate-300 dark:border-neutral-700 shadow-2xs">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mr-0.5">Timeline:</span>
+                  <button
+                    onClick={() => handleZoomPreset('all')}
+                    className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
+                    title="Zoom out to show entire piece (100%)"
+                  >
+                    <Maximize2 className="w-2.5 h-2.5" />
+                    <span>All</span>
+                  </button>
+                  <button
+                    onClick={() => handleZoomPreset('in')}
+                    className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
+                    title="Zoom in 2x"
+                  >
+                    <ZoomIn className="w-2.5 h-2.5" />
+                    <span>In</span>
+                  </button>
+                  <button
+                    onClick={() => handleZoomPreset('out')}
+                    className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
+                    title="Zoom out 2x"
+                  >
+                    <ZoomOut className="w-2.5 h-2.5" />
+                    <span>Out</span>
+                  </button>
+                  <button
+                    onClick={() => handleZoomPreset('left')}
+                    className="p-0.5 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
+                    title="Pan window left"
+                  >
+                    <ChevronLeft className="w-3 h-3" />
+                  </button>
+                  <button
+                    onClick={() => handleZoomPreset('right')}
+                    className="p-0.5 text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-white dark:hover:bg-neutral-700 rounded transition-colors"
+                    title="Pan window right"
+                  >
+                    <ChevronRight className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
 
               {isTimeFrequency && (
                 <label className="flex items-center gap-1.5 cursor-pointer font-medium text-slate-700 dark:text-slate-300">

@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: ISC
  * 
  * Expandable Annotation Metadata and Sandbox DOM Card for JupyterLab Extension
  * Displays BOPP document metadata, media identifiers, annotator info, and sandbox data
@@ -257,7 +257,7 @@ export function createAnnotationMetadataCardDOM(
     confBadge.style.color = isDark ? '#ffffff' : '#0f172a';
     confBadge.style.border = isDark ? '1px solid rgba(255, 255, 255, 0.25)' : '1px solid #cbd5e1';
     const confRecord = annotation.confidence as unknown as Record<string, unknown>;
-    const nTotal = confRecord?.num_annotators_common ?? confRecord?.n_annotators_common;
+    const nTotal = confRecord?.num_annotators_common;
     const cType = annotation.confidence.confidence_type;
     confBadge.innerText = cType === 'agreement'
       ? (typeof nTotal === 'number' ? `👥 agreement (${nTotal})` : '👥 agreement')
@@ -325,14 +325,27 @@ export function createAnnotationMetadataCardDOM(
     mediaBox.style.backgroundColor = cardBg;
     mediaBox.style.border = `1px solid ${border}`;
 
-    mediaBox.innerHTML = `
-      <div style="font-size: 10px; font-weight: 600; color: ${textSecondary}; margin-bottom: 2px;">
-        FULL MEDIA IDENTIFIER (media_id)
-      </div>
-      <div style="display: flex; align-items: center; justify-content: space-between; font-family: monospace; font-size: 11px; word-break: break-all;">
-        <span style="color: ${textPrimary};">${annotation.media_id}</span>
-      </div>
-    `;
+    const mediaBoxLabel = document.createElement('div');
+    mediaBoxLabel.style.fontSize = '10px';
+    mediaBoxLabel.style.fontWeight = '600';
+    mediaBoxLabel.style.color = textSecondary;
+    mediaBoxLabel.style.marginBottom = '2px';
+    mediaBoxLabel.textContent = 'FULL MEDIA IDENTIFIER (media_id)';
+    mediaBox.appendChild(mediaBoxLabel);
+
+    const mediaBoxValWrap = document.createElement('div');
+    mediaBoxValWrap.style.display = 'flex';
+    mediaBoxValWrap.style.alignItems = 'center';
+    mediaBoxValWrap.style.justifyContent = 'space-between';
+    mediaBoxValWrap.style.fontFamily = 'monospace';
+    mediaBoxValWrap.style.fontSize = '11px';
+    mediaBoxValWrap.style.wordBreak = 'break-all';
+
+    const mediaBoxVal = document.createElement('span');
+    mediaBoxVal.style.color = textPrimary;
+    mediaBoxVal.textContent = annotation.media_id;
+    mediaBoxValWrap.appendChild(mediaBoxVal);
+    mediaBox.appendChild(mediaBoxValWrap);
     const copyFullMediaBtn = document.createElement('button');
     copyFullMediaBtn.innerText = 'Copy';
     copyFullMediaBtn.style.padding = '2px 8px';
@@ -353,14 +366,27 @@ export function createAnnotationMetadataCardDOM(
     uuidBox.style.borderRadius = '6px';
     uuidBox.style.backgroundColor = cardBg;
     uuidBox.style.border = `1px solid ${border}`;
-    uuidBox.innerHTML = `
-      <div style="font-size: 10px; font-weight: 600; color: ${textSecondary}; margin-bottom: 2px;">
-        ANNOTATION UUID (id)
-      </div>
-      <div style="font-family: monospace; font-size: 11px; color: ${textPrimary}; word-break: break-all;">
-        ${annotation.id || '<span style="color: ' + textSecondary + '; font-style: italic;">Auto-generated content hash</span>'}
-      </div>
-    `;
+    const uuidLabel = document.createElement('div');
+    uuidLabel.style.fontSize = '10px';
+    uuidLabel.style.fontWeight = '600';
+    uuidLabel.style.color = textSecondary;
+    uuidLabel.style.marginBottom = '2px';
+    uuidLabel.textContent = 'ANNOTATION UUID (id)';
+    uuidBox.appendChild(uuidLabel);
+
+    const uuidVal = document.createElement('div');
+    uuidVal.style.fontFamily = 'monospace';
+    uuidVal.style.fontSize = '11px';
+    uuidVal.style.wordBreak = 'break-all';
+    if (annotation.id) {
+      uuidVal.style.color = textPrimary;
+      uuidVal.textContent = annotation.id;
+    } else {
+      uuidVal.style.color = textSecondary;
+      uuidVal.style.fontStyle = 'italic';
+      uuidVal.textContent = 'Auto-generated content hash';
+    }
+    uuidBox.appendChild(uuidVal);
     idBar.appendChild(uuidBox);
     details.appendChild(idBar);
 

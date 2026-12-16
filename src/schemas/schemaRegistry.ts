@@ -1,8 +1,8 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
- * 
- * BOPP Schema Registry exporting the 38 official Draft 2020-12 schemas
+ * SPDX-License-Identifier: ISC
+ *
+ * BOPP Schema Registry exporting the official Draft 2020-12 schemas
  */
 
 import schemasJson from './boppSchemas.json';

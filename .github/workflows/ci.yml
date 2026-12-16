@@ -66,7 +66,8 @@ jobs:
           test -f jupyterlab_bopp/labextension/package.json || (echo "Missing labextension/package.json" && exit 1)
           test -f jupyterlab_bopp/labextension/install.json || (echo "Missing labextension/install.json" && exit 1)
           test -d jupyterlab_bopp/labextension/static || (echo "Missing labextension/static directory" && exit 1)
-          echo "All JupyterLab extension prebuilt assets verified successfully."
+          test -f jupyterlab_bopp/standalone/standalone.js || (echo "Missing standalone/standalone.js bundle" && exit 1)
+          echo "All JupyterLab extension and standalone prebuilt assets verified successfully."
 
   test-python-jupyterlab:
     name: JupyterLab 4 Python Packaging & Install Verification (${{ matrix.python-version }})
@@ -115,9 +116,9 @@ jobs:
         run: |
           pip install dist/jupyterlab_bopp-*.whl
 
-      - name: Verify Python package import and JupyterLab extension hooks
+      - name: Verify Python package import, standalone assets, and JupyterLab extension hooks
         run: |
-          python -c "import jupyterlab_bopp; paths = jupyterlab_bopp._jupyter_labextension_paths(); print('Labextension paths:', paths); assert len(paths) == 1; assert paths[0]['dest'] == 'jupyterlab-bopp'"
+          python -c "import pathlib, jupyterlab_bopp; paths = jupyterlab_bopp._jupyter_labextension_paths(); print('Labextension paths:', paths); assert len(paths) == 1; assert paths[0]['dest'] == 'jupyterlab-bopp'; pkg_dir = pathlib.Path(jupyterlab_bopp.__file__).parent; assert (pkg_dir / 'standalone' / 'standalone.js').is_file(), 'Missing standalone.js in installed wheel'"
 
       - name: Verify JupyterLab discovers and validates the prebuilt extension
         run: |
@@ -127,4 +128,5 @@ jobs:
 
       - name: Verify standalone boppview CLI executable and help
         run: |
+          boppview --version
           boppview --help

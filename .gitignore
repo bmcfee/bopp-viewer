@@ -24,7 +24,7 @@ jupyterlab_bopp/labextension/
 jupyterlab_bopp/standalone/standalone.js
 jupyterlab_bopp/package.json
 jupyterlab_bopp/install.json
-install.json
+/install.json
 
 # Auto-generated TypeScript schema types
 src/types/generated/
@@ -48,7 +48,6 @@ env/
 ENV/
 .venv/
 .env*
-!.env.example
 
 # Testing and coverage
 coverage/
